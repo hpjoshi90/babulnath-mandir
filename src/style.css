@@ -1,0 +1,231 @@
+:root {
+  --bg-glass: rgba(18, 15, 13, 0.72);
+  --border-glass: rgba(245, 208, 138, 0.25);
+  --text-main: #fdf7ec;
+  --text-muted: #d6c5a9;
+  --accent: #f2a93b;
+  --accent-bg: rgba(242, 169, 59, 0.22);
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html, body, #app {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #141218;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+  color: var(--text-main);
+  user-select: none;
+  touch-action: none;
+}
+
+#scene-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+}
+
+#scene-canvas:active {
+  cursor: grabbing;
+}
+
+.hud-top {
+  position: fixed;
+  top: 14px;
+  left: 14px;
+  right: 14px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  pointer-events: none;
+  z-index: 10;
+  gap: 10px;
+}
+
+.hud-card {
+  pointer-events: auto;
+  background: var(--bg-glass);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid var(--border-glass);
+  border-radius: 12px;
+  padding: 10px 14px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
+}
+
+.brand-title {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #ffe3b0;
+}
+
+.brand-sub {
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dot {
+  opacity: 0.5;
+}
+
+.compass-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.compass-arrow {
+  display: inline-block;
+  color: var(--accent);
+  font-size: 12px;
+  transition: transform 0.08s linear;
+}
+
+.hud-bottom {
+  position: fixed;
+  bottom: 16px;
+  left: 14px;
+  right: 14px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.hud-group {
+  display: flex;
+  gap: 8px;
+  pointer-events: auto;
+  background: var(--bg-glass);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid var(--border-glass);
+  border-radius: 12px;
+  padding: 6px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
+}
+
+.hud-btn {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-main);
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 7px 11px;
+  border-radius: 8px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  white-space: nowrap;
+}
+
+.hud-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.hud-btn.active {
+  background: var(--accent-bg);
+  border-color: rgba(242, 169, 59, 0.55);
+  color: #ffe6b8;
+}
+
+.hud-btn.icon-only {
+  padding: 7px 10px;
+  font-size: 14px;
+}
+
+.hud-hint {
+  position: fixed;
+  bottom: 70px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(16, 14, 12, 0.58);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 999px;
+  padding: 5px 14px;
+  font-size: 11.5px;
+  color: rgba(253, 247, 236, 0.8);
+  display: flex;
+  gap: 12px;
+  pointer-events: none;
+  z-index: 9;
+  white-space: nowrap;
+}
+
+.hud-hint b {
+  color: #ffd996;
+  font-weight: 600;
+}
+
+.joystick-zone {
+  display: none;
+  position: fixed;
+  left: 20px;
+  bottom: 84px;
+  width: 116px;
+  height: 116px;
+  z-index: 12;
+  touch-action: none;
+}
+
+.joystick-base {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: rgba(18, 15, 13, 0.45);
+  border: 2px solid rgba(245, 208, 138, 0.35);
+  position: relative;
+}
+
+.joystick-knob {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: rgba(242, 169, 59, 0.78);
+  border: 2px solid #fff3d6;
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+@media (pointer: coarse), (max-width: 768px) {
+  .hud-hint {
+    display: none;
+  }
+  .joystick-zone {
+    display: block;
+  }
+  .hud-bottom {
+    justify-content: center;
+  }
+  .brand-title {
+    font-size: 13.5px;
+  }
+  .hud-btn {
+    padding: 6px 9px;
+    font-size: 11.5px;
+  }
+}
