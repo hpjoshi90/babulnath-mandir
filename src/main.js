@@ -29,16 +29,16 @@ const lighting = createLighting(scene);
 const terrain = createTerrain(elevData, osmData);
 scene.add(terrain.mesh);
 
-// 3. Real 100-yard Mumbai Neighborhood from OSM Footprints
-const neighborhood = createNeighborhood(osmData, terrain, lighting);
-scene.add(neighborhood);
-
-// 4. Babulnath Mandir Hero Massing
+// 3. Babulnath Mandir Hero Architecture (owns the shared procedural texture library)
 const temple = createBabulnathTemple(terrain, lighting);
 scene.add(temple.group);
 
-// 5. Camera Presets (1: Road Entrance, 2: Temple Courtyard, 3: Aerial Overview)
-const { stairStart, courtyardY, sanctumPos } = temple.landmarks;
+// 4. Real 100-yard Mumbai Neighborhood from OSM Footprints
+const neighborhood = createNeighborhood(osmData, terrain, temple.textures.mumbaiFacade);
+scene.add(neighborhood);
+
+// 5. Camera Presets (1: Road Entrance, 2: Temple Courtyard, 3: Aerial Overview, 4: Sanctum)
+const { courtyardY, sanctumViewPos, sanctumTarget } = temple.landmarks;
 const entranceY = terrain.getWalkableHeight(2.0, 60.0) + 2.2;
 
 const presets = {
@@ -56,6 +56,11 @@ const presets = {
     mode: 'fly',
     pos: new THREE.Vector3(88.0, 92.0, 86.0),
     target: new THREE.Vector3(-2.0, courtyardY + 2.0, -28.0),
+  },
+  '4': {
+    mode: 'walk',
+    pos: sanctumViewPos,
+    target: sanctumTarget,
   },
 };
 
@@ -95,6 +100,8 @@ window.__BABULNATH__ = {
     cameraPos: camera.position.toArray().map((n) => Number(n.toFixed(2))),
     mode: controls.getMode(),
     lighting: lighting.getMode(),
+    drawCalls: renderer.info.render.calls,
+    triangles: renderer.info.render.triangles,
   }),
 };
 

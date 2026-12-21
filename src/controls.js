@@ -7,7 +7,7 @@ const BOUNDS = 142;
 
 /**
  * First-person Walk & Fly controller supporting Desktop (WASD/Arrows, drag-look,
- * pointer-lock on double-click, Space/Shift vertical in Fly, F/L/R/1/2/3 hotkeys)
+ * pointer-lock on double-click, Space/Shift vertical in Fly, F/L/R/1/2/3/4 hotkeys)
  * and Mobile/Touch (left virtual joystick + right touch-drag look).
  */
 export function createControls(camera, domElement, terrain, presets, callbacks) {
@@ -218,6 +218,7 @@ export function createControls(camera, domElement, terrain, presets, callbacks) 
     else if (code === 'Digit1') goToPreset('1');
     else if (code === 'Digit2') goToPreset('2');
     else if (code === 'Digit3') goToPreset('3');
+    else if (code === 'Digit4') goToPreset('4');
   });
 
   window.addEventListener('keyup', (e) => {

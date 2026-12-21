@@ -18,16 +18,29 @@ const FACADE_PALETTE = [
 
 /**
  * Builds the 100-yard (~150m context) Mumbai neighborhood from real OSM footprints:
- * 47 surrounding buildings, roads, secondary stairways, Malabar Hill tropical trees,
- * and Babulnath Road flower/bilva-patra stall zones.
+ * 47 surrounding buildings, roads, secondary stairways, and Malabar Hill tropical trees.
+ * (Flower/bilva-patra stalls live in details.js, placed by temple.js.)
+ *
+ * `facade` is the shared low-cost mumbaiFacade texture set from textures.js.
  */
-export function createNeighborhood(osmData, terrain, lighting) {
+export function createNeighborhood(osmData, terrain, facade) {
   const group = new THREE.Group();
   group.name = 'Neighborhood';
 
   const { getTerrainHeight, halfExtent } = terrain;
   const roofMat = new THREE.MeshStandardMaterial({ color: 0x8e8377, roughness: 0.92, metalness: 0.05 });
   const parapetMat = new THREE.MeshStandardMaterial({ color: 0xc9bcab, roughness: 0.88 });
+
+  // One textured wall material per palette tint, shared by all buildings
+  const wallMats = FACADE_PALETTE.map((color) => new THREE.MeshStandardMaterial({
+    color,
+    map: facade.map,
+    bumpMap: facade.bumpMap,
+    bumpScale: 1.0,
+    roughnessMap: facade.roughnessMap,
+    roughness: 1.0,
+    metalness: 0.04,
+  }));
 
   // 1. Extrude real OSM building footprints (excluding the main Babunath Temple polygon)
   const bldgGroup = new THREE.Group();
@@ -82,12 +95,8 @@ export function createNeighborhood(osmData, terrain, lighting) {
     });
     geo.rotateX(-Math.PI / 2);
 
-    const colorHex = FACADE_PALETTE[Math.floor(r * FACADE_PALETTE.length)];
-    const wallMat = new THREE.MeshStandardMaterial({
-      color: colorHex,
-      roughness: 0.86,
-      metalness: 0.04,
-    });
+    // hashId can be negative; abs() here only, since building heights above also derive from r
+    const wallMat = wallMats[Math.floor(Math.abs(r) * wallMats.length)];
 
     const mesh = new THREE.Mesh(geo, [roofMat, wallMat]);
     mesh.position.y = baseElev;
@@ -237,91 +246,6 @@ export function createNeighborhood(osmData, terrain, lighting) {
     treeGroup.add(tNode);
   }
   group.add(treeGroup);
-
-  // 5. Marigold, Bilva-Patra & Prasad Flower Stalls lining the Babulnath Road entrance
-  const stallGroup = new THREE.Group();
-  stallGroup.name = 'FlowerStalls';
-
-  const stallWoodMat = new THREE.MeshStandardMaterial({ color: 0x6e472b, roughness: 0.9 });
-  const awningColors = [0xe86f2c, 0xf2a72b, 0xd94e2a, 0x3b8c52]; // saffron, marigold, vermilion, bilva-green
-  const marigoldMat = new THREE.MeshStandardMaterial({ color: 0xffa61a, roughness: 0.7 });
-  const bilvaMat = new THREE.MeshStandardMaterial({ color: 0x2f8a3d, roughness: 0.75 });
-  const lanternMat = new THREE.MeshStandardMaterial({
-    color: 0xffd580,
-    emissive: 0xff9a2e,
-    emissiveIntensity: 0.3,
-    roughness: 0.4,
-  });
-  lighting.registerAartiEmissive(lanternMat, 2.2, 0.2);
-
-  // Place 8 stalls along both sides of the lower approach path (z = 26..54)
-  const stallSpecs = [
-    { x: -3.4, z: 54, rotY: Math.PI * 0.5 },
-    { x: -3.2, z: 44, rotY: Math.PI * 0.5 },
-    { x: -3.0, z: 34, rotY: Math.PI * 0.5 },
-    { x: -2.8, z: 24, rotY: Math.PI * 0.5 },
-    { x: 7.4, z: 54, rotY: -Math.PI * 0.5 },
-    { x: 7.4, z: 44, rotY: -Math.PI * 0.5 },
-    { x: 7.4, z: 34, rotY: -Math.PI * 0.5 },
-    { x: 7.4, z: 24, rotY: -Math.PI * 0.5 },
-  ];
-
-  for (let i = 0; i < stallSpecs.length; i++) {
-    const s = stallSpecs[i];
-    const sy = getTerrainHeight(s.x, s.z);
-    const stall = new THREE.Group();
-    stall.position.set(s.x, sy, s.z);
-    stall.rotation.y = s.rotY;
-
-    // Counter table
-    const counter = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.0, 1.6), stallWoodMat);
-    counter.position.y = 0.5;
-    counter.castShadow = true;
-    counter.receiveShadow = true;
-    stall.add(counter);
-
-    // 4 corner bamboo/wood posts
-    for (const px of [-1.55, 1.55]) {
-      for (const pz of [-0.65, 0.65]) {
-        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.6, 5), stallWoodMat);
-        post.position.set(px, 1.3, pz);
-        stall.add(post);
-      }
-    }
-
-    // Sloped cloth awning
-    const awningMat = new THREE.MeshStandardMaterial({
-      color: awningColors[i % awningColors.length],
-      roughness: 0.85,
-      side: THREE.DoubleSide,
-    });
-    const awning = new THREE.Mesh(new THREE.BoxGeometry(3.7, 0.1, 2.1), awningMat);
-    awning.position.set(0, 2.65, 0.1);
-    awning.rotation.x = 0.18;
-    awning.castShadow = true;
-    stall.add(awning);
-
-    // Marigold garland baskets & bilva-patra trays on counter
-    const basket1 = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.28, 0.28, 8), marigoldMat);
-    basket1.position.set(-0.85, 1.14, 0.15);
-    stall.add(basket1);
-
-    const basket2 = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.26, 0.25, 8), bilvaMat);
-    basket2.position.set(0.15, 1.12, 0.15);
-    stall.add(basket2);
-
-    const basket3 = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.25, 0.26, 8), marigoldMat);
-    basket3.position.set(1.05, 1.13, 0.15);
-    stall.add(basket3);
-
-    // Hanging warm lantern bulb
-    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.13, 8, 8), lanternMat);
-    bulb.position.set(0, 2.35, 0.45);
-    stall.add(bulb);
-
-    stallGroup.add(stall);
-  }
-  group.add(stallGroup);
 
   return group;
 }
