@@ -2,12 +2,12 @@ import * as THREE from 'three';
 import { createTextures } from './textures.js';
 import {
   add, amalaka, bakeStatic, box, buildFlowerStalls, buildGarbhagrihaInterior, buildHangingBell, buildNandiPavilion,
-  column, cyl, diya, dome, garlandRing, groupAt, kalash, lathe, rathaTower, scallopedArch, spireProfile, strand, tint,
+  buildPeacock, column, cyl, diya, dome, foliage, framed, garlandRing, groupAt, kalash, lathe, rathaTower, scallopedArch, spireProfile, strand, tint,
   toran, trishul,
 } from './details.js';
 import {
   buildArrivalPortal, buildDeepstambh, buildDharamshala, buildEntryGate, buildGateShrine, buildLiftComplex,
-  buildSidePortico, buildVerandah, compoundWall, jharokha, parapetRing,
+  buildNamedShrine, buildSidePortico, buildVerandah, compoundWall, jharokha, parapetRing,
 } from './compound.js';
 
 function createMaterials(textures, lighting) {
@@ -16,7 +16,7 @@ function createMaterials(textures, lighting) {
     map: set.map, bumpMap: set.bumpMap, bumpScale, roughnessMap: set.roughnessMap, roughness: 1, ...opts,
   });
   const envMap = textures.environment;
-  const sign = (name, map) => std(name, { map, emissiveMap: map, emissive: 0xffffff, roughness: 0.55 });
+  const sign = (name, map, opts) => std(name, { map, emissiveMap: map, emissive: 0xffffff, roughness: 0.55, ...opts });
 
   const mats = {
     marble: pbr('marble', textures.marble, 0.8, { envMap }),
@@ -60,7 +60,20 @@ function createMaterials(textures, lighting) {
     omPlaque: sign('omPlaque', textures.omPlaque.map),
     gatePlaque: sign('gatePlaque', textures.gatePlaque.map),
     liftSign: sign('liftSign', textures.liftSign.map),
-    pictures: std('pictures', { map: textures.pictures.map, roughness: 0.5 }),
+    // Phase 3 art textures
+    relief: std('relief', {
+      map: textures.carvedRelief, bumpMap: textures.carvedRelief, bumpScale: 3, roughness: 0.72, color: new THREE.Color().setRGB(1.22, 1.2, 1.18),
+    }),
+    guardian: std('guardian', { color: 0xf4ecdc, roughness: 0.42, envMap }),
+    peacockBlue: std('peacockBlue', { color: 0x135a7c, roughness: 0.25, metalness: 0.3, envMap }),
+    peacockPanel: sign('peacockPanel', textures.peacockPanel, { bumpMap: textures.peacockPanel, bumpScale: 3 }),
+    mural: sign('mural', textures.sanctumMural, { roughness: 0.75 }),
+    painting: sign('painting', textures.heritagePainting),
+    stallPanel: sign('stallPanel', textures.marigoldStall, { roughness: 0.8 }),
+    altar: sign('altar', textures.altarBackdrop),
+    shrinePlaque: sign('shrinePlaque', textures.shrinePlaques),
+    tulsiFlower: std('tulsiFlower', { color: 0x7d5a8c, roughness: 0.9 }),
+    leaf: createLeafMaterial(textures.foliage),
     inlay: std('inlay', { map: textures.inlay.map, roughness: 0.32, envMap, polygonOffset: true, polygonOffsetFactor: -1 }),
     lamp: std('lamp', { color: 0xffe4a0, emissive: 0xff9a2e, roughness: 0.35 }),
     flame: std('flame', { color: 0xffd98a, emissive: 0xff7d12, roughness: 0.5 }),
@@ -69,7 +82,80 @@ function createMaterials(textures, lighting) {
   lighting.registerAartiEmissive(mats.flame, 3.4, 1.3);
   for (const m of [mats.omPlaque, mats.gatePlaque, mats.liftSign]) lighting.registerAartiEmissive(m, 0.6, 0.08);
   lighting.registerAartiEmissive(mats.vermilion, 0.9, 0.12);
+  // Lamplit art: [material, evening, morning]
+  for (const [m, night, day] of [
+    [mats.mural, 0.4, 0.3], [mats.peacockPanel, 0.22, 0.12], [mats.painting, 0.35, 0.15],
+    [mats.stallPanel, 0.75, 0.1], [mats.altar, 0.95, 0.3], [mats.shrinePlaque, 0.7, 0.12],
+  ]) lighting.registerAartiEmissive(m, night, day);
   return mats;
+}
+
+/** Two-sided leaf cards that keep their radial normals on both faces, so crowns shade evenly. */
+function createLeafMaterial(map) {
+  const m = new THREE.MeshStandardMaterial({ map, vertexColors: true, alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.85 });
+  m.name = 'leaf';
+  m.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <normal_fragment_begin>',
+      'float faceDirection = 1.0;\nvec3 normal = normalize( vNormal );\nvec3 nonPerturbedNormal = normal;',
+    );
+  };
+  return m;
+}
+
+/** Turns every glowMark() below `root` into one additive point cloud of flickering lamp halos. */
+function createLampGlow(root, map) {
+  const position = [];
+  const size = [];
+  const marks = [];
+  const v = new THREE.Vector3();
+  root.updateMatrixWorld(true);
+  root.traverse((o) => { if (o.userData.glow) marks.push(o); });
+  for (const o of marks) {
+    o.getWorldPosition(v);
+    position.push(v.x, v.y, v.z);
+    size.push(o.userData.glow);
+    o.removeFromParent();
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  geo.setAttribute('aSize', new THREE.Float32BufferAttribute(size, 1));
+  const mat = new THREE.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    uniforms: { uMap: { value: map }, uTime: { value: 0 }, uStrength: { value: 0 }, uHeight: { value: 720 } },
+    vertexShader: `
+      attribute float aSize;
+      uniform float uTime;
+      uniform float uHeight;
+      varying float vFlicker;
+      void main() {
+        float phase = dot(position, vec3(3.1, 5.7, 2.3));
+        vFlicker = 0.84 + 0.1 * sin(uTime * 8.3 + phase) + 0.06 * sin(uTime * 15.1 + phase * 2.0);
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        mv.z += 0.12; // clear of the flame it surrounds
+        gl_Position = projectionMatrix * mv;
+        gl_PointSize = aSize * vFlicker * projectionMatrix[1][1] * uHeight * 0.5 / max(0.4, -mv.z);
+      }
+    `,
+    fragmentShader: `
+      uniform sampler2D uMap;
+      uniform float uStrength;
+      varying float vFlicker;
+      void main() {
+        gl_FragColor = vec4(vec3(1.0, 0.5, 0.16) * uStrength * vFlicker, texture2D(uMap, gl_PointCoord).a);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }
+    `,
+  });
+  const points = new THREE.Points(geo, mat);
+  points.name = 'LampGlow';
+  points.frustumCulled = false;
+  const buffer = new THREE.Vector2();
+  points.onBeforeRender = (renderer) => { mat.uniforms.uHeight.value = renderer.getDrawingBufferSize(buffer).y; };
+  return points;
 }
 
 /**
@@ -115,6 +201,15 @@ export function createBabulnathTemple(terrain, lighting) {
   const SANCTUM_Z = CZ - 10.5; // -54.5
   const SABHA_FLOOR = 0.9; // above the courtyard
   const SANCTUM_FLOOR = 1.1;
+  // Four-stage interior on one axis. Sabhamandap-local z of the Gudh Mandap's South and North walls:
+  const SABHA_CEIL = 5.8;
+  const GUDH_S = 0;
+  const GUDH_N = -5.6;
+  const GUDH_CEIL = 5.0;
+  // Garbhagriha-local z of the Antaraal, from the Gudh Mandap's North wall to the sanctum doorway
+  const ANT_S = SABHA_Z + GUDH_N - SANCTUM_Z; // +7.4
+  const ANT_N = 4.1;
+  const ANT_HALF = 3.4;
 
   const textures = createTextures();
   const mats = createMaterials(textures, lighting);
@@ -136,7 +231,7 @@ export function createBabulnathTemple(terrain, lighting) {
   approach.add(buildLiftComplex({
     ...LIFT, baseY: getTerrainHeight(LIFT.x, LIFT.zS) + 0.05, courtY: COURT_Y, getTerrainHeight, mats, lighting,
   }));
-  approach.add(buildFlowerStalls({ getTerrainHeight, textures, mats, lighting }));
+  approach.add(buildFlowerStalls({ getTerrainHeight, mats, lighting }));
   buildStaircase();
 
   function buildStaircase() {
@@ -318,13 +413,21 @@ export function createBabulnathTemple(terrain, lighting) {
   // =========================================================================
   // 3. NANDI PAVILION, TWIN DEEPSTAMBHS, SUBSIDIARY SHRINES
   // =========================================================================
-  courtyard.add(buildNandiPavilion({ x: CX, y: COURT_Y, z: NANDI_Z, textures, mats, lighting }));
+  courtyard.add(buildNandiPavilion({ x: CX, y: COURT_Y, z: NANDI_Z, mats, lighting }));
 
   for (const dx of [-7.6, 7.6]) courtyard.add(buildDeepstambh({ x: CX + dx, y: COURT_Y, z: NANDI_Z - 0.6, mats }));
 
   buildShrine({ x: CX - 13.5, z: CZ - 14.5, ry: 0, scale: 0.95, deity: 'ganesha' });
   buildShrine({ x: CX + 13.2, z: CZ - 12.5, ry: 0, scale: 0.95, deity: 'parvati' });
-  buildShrine({ x: CX + 15.4, z: CZ - 19, ry: -Math.PI / 2, scale: 0.72, deity: 'hanuman' });
+  // The six subsidiary shrines named in the BMC heritage dossier, around the perimeter and verandahs
+  for (const [id, x, z, ry] of [
+    ['lakshmi-narayan', 17.4, -30.6, 0],
+    ['kashi-vishwanath', -11.0, -28.6, Math.PI / 2],
+    ['virat-swaroop', -11.0, -37.5, Math.PI / 2],
+    ['hanuman', 19.4, -26.0, -Math.PI / 2],
+    ['gayatri-mata', -11.0, -46.4, Math.PI / 2],
+    ['datta', 19.4, -63.0, -Math.PI / 2],
+  ]) courtyard.add(buildNamedShrine({ x, y: COURT_Y, z, ry, id, mats }));
   buildTulsi(CX - 11.2, CZ + 12);
 
   function buildShrine({ x, z, ry, scale, deity }) {
@@ -365,67 +468,50 @@ export function createBabulnathTemple(terrain, lighting) {
     courtyard.add(g);
   }
 
-  /** Stylised seated / standing murtis built from ellipsoids. */
+  /** Stylised seated murtis built from ellipsoids. */
   function buildIdol(deity) {
     const g = new THREE.Group();
-    const skin = { ganesha: 0xe2581d, parvati: 0xd9a066, hanuman: 0xd8441c }[deity];
-    const cloth = { ganesha: 0xf0b323, parvati: 0xb5173a, hanuman: 0xf2a21b }[deity];
+    const skin = { ganesha: 0xe2581d, parvati: 0xd9a066 }[deity];
+    const cloth = { ganesha: 0xf0b323, parvati: 0xb5173a }[deity];
     const E = (hex, r, p, rot = {}, seg = 14) => add(g, tint(new THREE.SphereGeometry(1, seg, 10), hex), mats.paint, ...p, { ...rot, s: r });
-    if (deity === 'hanuman') {
-      for (const s of [-1, 1]) {
-        E(skin, [0.13, 0.42, 0.14], [s * 0.2, 0.42, 0], { rz: s * 0.12 });
-        E(skin, [0.1, 0.3, 0.1], [s * 0.42, 1.18, 0.02], { rz: s * 0.6 });
-      }
-      E(cloth, [0.33, 0.26, 0.24], [0, 0.78, 0]);
-      E(skin, [0.33, 0.4, 0.24], [0, 1.16, 0]);
-      E(skin, [0.2, 0.22, 0.2], [0, 1.68, 0.02]);
-      E(0xe8713c, [0.12, 0.09, 0.12], [0, 1.62, 0.17]);
-      add(g, lathe([[0.03, 0], [0.03, 0.62], [0.17, 0.72], [0.19, 0.86], [0.08, 1.0], [0, 1.05]], 12), mats.brass, 0.62, 0.35, 0.1);
-    } else {
-      E(cloth, [0.62, 0.2, 0.42], [0, 0.18, 0.08]); // crossed legs
-      E(cloth, [0.34, 0.36, 0.3], [0, 0.42, 0]);
-      E(skin, deity === 'ganesha' ? [0.42, 0.42, 0.36] : [0.27, 0.38, 0.22], [0, 0.72, 0.02]);
-      for (const s of [-1, 1]) {
-        E(skin, [0.09, 0.3, 0.1], [s * 0.42, 0.84, 0.08], { rz: s * 0.55 });
-        E(skin, [0.08, 0.25, 0.08], [s * 0.46, 1.06, -0.02], { rz: s * -0.7 });
-      }
-      if (deity === 'ganesha') {
-        E(skin, [0.29, 0.28, 0.27], [0, 1.3, 0.05]);
-        for (const s of [-1, 1]) {
-          E(skin, [0.2, 0.24, 0.05], [s * 0.4, 1.32, 0], { ry: s * -0.3 });
-          E(0xfff4dc, [0.03, 0.03, 0.11], [s * 0.14, 1.14, 0.32], { rx: 0.2 }, 8);
-          E(0x1a1208, [0.025, 0.03, 0.02], [s * 0.12, 1.36, 0.29], {}, 8);
-        }
-        const trunk = new THREE.CatmullRomCurve3([
-          new THREE.Vector3(0, 1.24, 0.27), new THREE.Vector3(0, 1.0, 0.42),
-          new THREE.Vector3(-0.04, 0.78, 0.44), new THREE.Vector3(-0.17, 0.68, 0.42), new THREE.Vector3(-0.24, 0.76, 0.42),
-        ]);
-        add(g, tint(new THREE.TubeGeometry(trunk, 18, 0.075, 8), skin), mats.paint);
-      } else {
-        E(skin, [0.19, 0.23, 0.19], [0, 1.28, 0.03]);
-        E(0x1a1208, [0.21, 0.22, 0.17], [0, 1.33, -0.05]);
-        E(cloth, [0.4, 0.55, 0.12], [0, 0.95, -0.16]);
-        E(0xd3122a, [0.02, 0.025, 0.01], [0, 1.35, 0.22], {}, 8);
-      }
+    E(cloth, [0.62, 0.2, 0.42], [0, 0.18, 0.08]); // crossed legs
+    E(cloth, [0.34, 0.36, 0.3], [0, 0.42, 0]);
+    E(skin, deity === 'ganesha' ? [0.42, 0.42, 0.36] : [0.27, 0.38, 0.22], [0, 0.72, 0.02]);
+    for (const s of [-1, 1]) {
+      E(skin, [0.09, 0.3, 0.1], [s * 0.42, 0.84, 0.08], { rz: s * 0.55 });
+      E(skin, [0.08, 0.25, 0.08], [s * 0.46, 1.06, -0.02], { rz: s * -0.7 });
     }
-    const headY = deity === 'hanuman' ? 1.82 : 1.46;
-    add(g, lathe([[0.2, 0], [0.22, 0.06], [0.17, 0.16], [0.11, 0.26], [0.04, 0.34], [0, 0.42]], 14), mats.brass, 0, headY, 0.02);
-    garlandRing(g, mats, 0, headY - 0.62, 0.14, 0.3, 0.42, 20, 0.05, { rx: 1.0 });
+    if (deity === 'ganesha') {
+      E(skin, [0.29, 0.28, 0.27], [0, 1.3, 0.05]);
+      for (const s of [-1, 1]) {
+        E(skin, [0.2, 0.24, 0.05], [s * 0.4, 1.32, 0], { ry: s * -0.3 });
+        E(0xfff4dc, [0.03, 0.03, 0.11], [s * 0.14, 1.14, 0.32], { rx: 0.2 }, 8);
+        E(0x1a1208, [0.025, 0.03, 0.02], [s * 0.12, 1.36, 0.29], {}, 8);
+      }
+      const trunk = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, 1.24, 0.27), new THREE.Vector3(0, 1.0, 0.42),
+        new THREE.Vector3(-0.04, 0.78, 0.44), new THREE.Vector3(-0.17, 0.68, 0.42), new THREE.Vector3(-0.24, 0.76, 0.42),
+      ]);
+      add(g, tint(new THREE.TubeGeometry(trunk, 18, 0.075, 8), skin), mats.paint);
+    } else {
+      E(skin, [0.19, 0.23, 0.19], [0, 1.28, 0.03]);
+      E(0x1a1208, [0.21, 0.22, 0.17], [0, 1.33, -0.05]);
+      E(cloth, [0.4, 0.55, 0.12], [0, 0.95, -0.16]);
+      E(0xd3122a, [0.02, 0.025, 0.01], [0, 1.35, 0.22], {}, 8);
+    }
+    add(g, lathe([[0.2, 0], [0.22, 0.06], [0.17, 0.16], [0.11, 0.26], [0.04, 0.34], [0, 0.42]], 14), mats.brass, 0, 1.46, 0.02);
+    garlandRing(g, mats, 0, 0.84, 0.14, 0.3, 0.42, 20, 0.05, { rx: 1.0 });
     return g;
   }
 
-  /** Tulsi vrindavan: marble pedestal planter that balances the Hanuman shrine to the West. */
+  /** Tulsi vrindavan: marble pedestal planter in the south-west of the courtyard. */
   function buildTulsi(x, z) {
     const g = groupAt(x, COURT_Y, z);
     add(g, box(1.9, 0.25, 1.9), mats.ivory, 0, 0.125, 0);
     add(g, box(1.1, 1.15, 1.1), mats.marble, 0, 0.8, 0);
     add(g, box(1.35, 0.14, 1.35), mats.cream, 0, 1.42, 0);
     add(g, box(1.1, 0.24, 1.1), mats.ivory, 0, 1.6, 0);
-    for (let i = 0; i < 22; i++) {
-      const a = i * 2.4;
-      const r = 0.42 * Math.sqrt(i / 22);
-      add(g, tint(new THREE.IcosahedronGeometry(0.2, 0), i % 3 ? 0x2f7a38 : 0x4d9444), mats.paint, Math.cos(a) * r, 2.5 - r * 1.2 + (i % 4) * 0.08, Math.sin(a) * r, { ry: i, rx: i });
-    }
+    foliage(g, mats.leaf, [0, 2.25, 0], [0.55, 0.6, 0.55], 70, 0.42, [0x4f9a3c, 0x3b7f34, 0x6db04a]);
     for (const s of [-1, 1]) diya(g, s * 0.75, 0.25, 0.75, mats, 1.3);
     courtyard.add(g);
   }
@@ -440,13 +526,14 @@ export function createBabulnathTemple(terrain, lighting) {
   }
 
   // =========================================================================
-  // 4. OPEN 16-PILLAR SABHAMANDAP
+  // 4. SABHA MANDAP (open, southern half) and GUDH MANDAP (enclosed, northern half)
   // =========================================================================
   buildSabhamandap();
+  buildGudhMandap();
 
   function buildSabhamandap() {
     const F = SABHA_FLOOR;
-    const CEIL = 5.8;
+    const CEIL = SABHA_CEIL;
     const colX = [-6.6, -2.4, 2.4, 6.6];
     const colZ = [-5.6, -1.9, 1.9, 5.6];
 
@@ -455,23 +542,31 @@ export function createBabulnathTemple(terrain, lighting) {
     add(sabha, box(15.4, 0.4, 13.4), mats.ivory, 0, 0.45, 0);
     add(sabha, box(15.7, 0.12, 13.72), mats.cream, 0, 0.68, 0);
     add(sabha, box(15.6, 0.18, 13.62), mats.marble, 0, F - 0.09, 0);
-    addCarpet(sabha, 0, F + 0.014, 6.3, -6.75, 3.4);
+    addCarpet(sabha, 0, F + 0.014, 6.3, GUDH_N, 3.0);
     for (let i = 0; i < 3; i++) add(sabha, box(5.2, F * (1 - i / 3) - 0.02, 0.4), mats.marble, 0, (F * (1 - i / 3) - 0.02) / 2, 6.98 + i * 0.4);
 
-    for (const x of colX) for (const z of colZ) column(sabha, x, F, z, { h: CEIL - F, r: 0.35, mats, shaft: Math.abs(x) < 3 ? mats.cream : mats.ivory });
+    for (const x of colX) {
+      for (const z of colZ) {
+        const inner = Math.abs(x) < 3;
+        // The four inner northern pillars stop at the lower Gudh Mandap ceiling
+        const h = (inner && z < GUDH_S ? GUDH_CEIL : CEIL) - F;
+        column(sabha, x, F, z, { h, r: 0.35, mats, shaft: inner ? mats.cream : mats.ivory, carved: true });
+      }
+    }
 
     // Scalloped arches in all 12 perimeter bays + kakshasana seat-backs in the side bays
     const archH = 1.7;
     const bays = (c) => [[c[0], c[1]], [c[1], c[2]], [c[2], c[3]]];
     for (const [cols, fixed, ry] of [[colX, 5.6, 0], [colZ, 6.6, Math.PI / 2]]) {
       for (const side of [-1, 1]) {
+        if (!ry && side < 0) continue; // the Gudh Mandap's North wall stands here
         bays(cols).forEach(([a, b], bi) => {
           const span = b - a - 0.5;
           const g = groupAt(ry ? side * fixed : (a + b) / 2, 0, ry ? (a + b) / 2 : side * fixed);
           g.rotation.y = ry;
           add(g, scallopedArch({ w: span, h: archH, t: 0.3, openW: span - 0.1, rise: 1.4, foils: 9 }), mats.cream, 0, CEIL - archH, 0);
-          add(g, scallopedArch({ w: span, h: archH, t: 0.4, openW: span, rise: 1.52, foils: 9 }), mats.ivory, 0, CEIL - archH, 0, { cast: false });
-          const open = !ry && bi === 1; // entrance and sanctum bays stay clear
+          add(g, scallopedArch({ w: span, h: archH, t: 0.4, openW: span, rise: 1.52, foils: 9 }), mats.relief, 0, CEIL - archH, 0, { cast: false });
+          const open = !ry && bi === 1; // the entrance bay stays clear
           if (!open) {
             add(g, box(span, 0.62, 0.24), mats.ivory, 0, F + 0.31, 0);
             add(g, box(span + 0.1, 0.1, 0.5), mats.cream, 0, F + 0.67, 0);
@@ -489,18 +584,19 @@ export function createBabulnathTemple(terrain, lighting) {
 
     // Coffered ceiling: main beams, secondary ribs, concentric lotus boss
     add(sabha, box(14.6, 0.3, 12.6), mats.cream, 0, CEIL + 0.15, 0);
-    for (const x of colX) add(sabha, box(0.5, 0.3, 11.6), mats.ivory, x, CEIL - 0.14, 0, { cast: false });
-    for (const z of colZ) add(sabha, box(13.6, 0.3, 0.5), mats.ivory, 0, CEIL - 0.15, z, { cast: false });
-    for (let i = -8; i <= 8; i++) add(sabha, box(0.14, 0.14, 11.2), mats.cream, i * 0.8, CEIL - 0.06, 0, { cast: false });
-    for (let i = -6; i <= 6; i++) add(sabha, box(13.2, 0.14, 0.14), mats.cream, 0, CEIL - 0.065, i * 0.88, { cast: false });
+    for (const x of colX) add(sabha, box(0.5, 0.3, 5.7), mats.relief, x, CEIL - 0.14, 2.95, { cast: false });
+    for (const z of colZ.slice(2)) add(sabha, box(13.6, 0.3, 0.5), mats.relief, 0, CEIL - 0.15, z, { cast: false });
+    for (let i = -8; i <= 8; i++) add(sabha, box(0.14, 0.14, 5.6), mats.cream, i * 0.8, CEIL - 0.06, 2.85, { cast: false });
+    for (let i = 1; i <= 6; i++) add(sabha, box(13.2, 0.14, 0.14), mats.cream, 0, CEIL - 0.065, i * 0.88, { cast: false });
+    const BOSS_Z = 3.75;
     for (const [r, t, dy, mat] of [[1.5, 0.12, 0.1, mats.ivory], [1.15, 0.1, 0.18, mats.cream], [0.8, 0.09, 0.26, mats.ivory], [0.45, 0.08, 0.34, mats.brass]]) {
-      add(sabha, new THREE.TorusGeometry(r, t, 6, 32), mat, 0, CEIL - dy, 0, { rx: Math.PI / 2, cast: false });
+      add(sabha, new THREE.TorusGeometry(r, t, 6, 32), mat, 0, CEIL - dy, BOSS_Z, { rx: Math.PI / 2, cast: false });
     }
-    add(sabha, cyl(1.5, 1.1, 0.16, 32), mats.cream, 0, CEIL - 0.1, 0, { cast: false });
-    add(sabha, new THREE.ConeGeometry(0.3, 0.5, 12), mats.brass, 0, CEIL - 0.5, 0, { rx: Math.PI, cast: false });
+    add(sabha, cyl(1.5, 1.1, 0.16, 32), mats.cream, 0, CEIL - 0.1, BOSS_Z, { cast: false });
+    add(sabha, new THREE.ConeGeometry(0.3, 0.5, 12), mats.brass, 0, CEIL - 0.5, BOSS_Z, { rx: Math.PI, cast: false });
 
     // Brass ghantas along the entrance bay and aisle
-    for (const [bx, bz] of [[-1.25, 5.0], [0, 5.0], [1.25, 5.0], [-1.7, 0], [1.7, 0], [0, -4.6]]) {
+    for (const [bx, bz] of [[-1.25, 5.0], [0, 5.0], [1.25, 5.0], [-1.7, 1.9], [1.7, 1.9]]) {
       sabha.add(buildHangingBell({ x: bx, y: CEIL - 0.25, z: bz, mats }));
     }
 
@@ -521,15 +617,154 @@ export function createBabulnathTemple(terrain, lighting) {
     for (const s of [-1, 1]) sabha.add(buildSidePortico({ x: s * 9.0, y: 0, z: 0, ry: s * Math.PI / 2, len: 12.4, depth: 2.2, mats }));
 
     const light = new THREE.PointLight(0xffb454, 0, 30, 1.5);
-    light.position.set(0, 5.0, 0.6);
+    light.position.set(0, 4.8, 3.4);
     sabha.add(light);
     lighting.registerAartiLight(light, 40);
   }
 
+  /** Stage 2: enclosed pillared hall between the open Sabha Mandap and the Antaraal. */
+  function buildGudhMandap() {
+    const F = SABHA_FLOOR;
+    const TOP = SABHA_CEIL;
+    const g = groupAt(0, 0, 0, 'GudhMandap');
+    const midZ = (GUDH_S + GUDH_N) / 2;
+    const depth = GUDH_S - GUDH_N;
+    const wallH = TOP - F;
+    const wy = F + wallH / 2;
+
+    // South wall and its cusped doorway from the Sabha Mandap
+    const DOOR = 1.75;
+    const sideW = 6.4 - DOOR;
+    for (const s of [-1, 1]) {
+      const wx = s * (DOOR + sideW / 2);
+      add(g, box(sideW, wallH, 0.35), mats.ivory, wx, wy, GUDH_S);
+      add(g, box(0.42, 3.75, 0.55), mats.relief, s * (DOOR + 0.12), F + 1.875, GUDH_S);
+      for (const f of [-1, 1]) {
+        const zf = GUDH_S + f * 0.2;
+        add(g, box(2.75, 2.3, 0.08), mats.relief, s * 4.15, F + 2.35, zf, { cast: false });
+        for (const dy of [-1.2, 1.2]) add(g, box(2.95, 0.1, 0.14), mats.cream, s * 4.15, F + 2.35 + dy, zf, { cast: false });
+        for (const dx of [-1.42, 1.42]) add(g, box(0.1, 2.4, 0.14), mats.cream, s * 4.15 + dx, F + 2.35, zf, { cast: false });
+        add(g, box(sideW - 0.3, 0.8, 0.1), mats.marble, wx + s * 0.12, F + 0.4, zf, { cast: false });
+      }
+    }
+    add(g, scallopedArch({ w: DOOR * 2, h: 1.6, t: 0.35, openW: DOOR * 2 - 0.12, rise: 1.3, foils: 9 }), mats.relief, 0, F + 2.15, GUDH_S);
+    add(g, box(DOOR * 2, TOP - F - 3.75, 0.35), mats.ivory, 0, (F + 3.75 + TOP) / 2, GUDH_S);
+    for (const f of [-1, 1]) add(g, box(4.6, 0.16, 0.24), mats.brass, 0, F + 3.82, GUDH_S + f * 0.2, { cast: false });
+    add(g, box(12.7, 0.55, 0.42), mats.relief, 0, TOP - 0.55, GUDH_S, { cast: false }); // upper frieze towards the Sabha Mandap
+    add(g, toran(DOOR * 2, 0.45, { bays: 2, sag: 0.12 }), mats.toran, 0, F + 3.72, GUDH_S + 0.34, { cast: false });
+
+    // East / West walls stand just inside the outer arcade, so the exterior elevation is unchanged
+    const FACE = 6.1;
+    for (const s of [-1, 1]) {
+      add(g, box(0.3, wallH, depth), mats.ivory, s * (FACE + 0.15), wy, midZ);
+      add(g, box(0.1, 0.8, depth), mats.marble, s * (FACE - 0.02), F + 0.4, midZ, { cast: false });
+      for (const z of [-1.7, -4.05]) framed(g, s * FACE, F + 2.2, z, -s * Math.PI / 2, 1.75, 1.75, mats.mural, mats.brass, { border: 0.1 });
+    }
+
+    // North wall opens wide into the Antaraal, flanked by the sanctum murals
+    const OPEN = 2.05;
+    const nW = 6.4 - OPEN;
+    const nf = GUDH_N + 0.15;
+    for (const s of [-1, 1]) {
+      add(g, box(nW, wallH, 0.3), mats.ivory, s * (OPEN + nW / 2), wy, GUDH_N);
+      add(g, box(nW, 0.8, 0.1), mats.marble, s * (OPEN + nW / 2), F + 0.4, nf, { cast: false });
+      framed(g, s * 3.95, F + 1.98, nf + 0.02, 0, 1.75, 1.75, mats.mural, mats.brass, { border: 0.1 });
+    }
+    add(g, scallopedArch({ w: OPEN * 2 + 0.02, h: 1.7, t: 0.34, openW: OPEN * 2 - 0.1, rise: 1.42, foils: 11 }), mats.relief, 0, F + 2.4, GUDH_N);
+    add(g, box(OPEN * 2, TOP - F - 4.1, 0.3), mats.ivory, 0, (F + 4.1 + TOP) / 2, GUDH_N);
+
+    // Brass string course and carved frieze round the hall
+    for (const [y, h, d, mat] of [[0.84, 0.08, 0.14, mats.brass], [3.32, 0.08, 0.14, mats.brass], [3.68, 0.62, 0.1, mats.relief]]) {
+      for (const s of [-1, 1]) {
+        add(g, box(d, h, depth - 0.3), mat, s * (FACE - d / 2 + 0.02), F + y, midZ, { cast: false });
+        add(g, box(nW, h, d), mat, s * (OPEN + nW / 2), F + y, nf + d / 2 - 0.02, { cast: false });
+        add(g, box(sideW - 0.4, h, d), mat, s * (DOOR + 0.4 + (sideW - 0.4) / 2), F + y, GUDH_S - 0.16 - d / 2, { cast: false });
+      }
+    }
+
+    // Ceiling pierced by a corbelled dome of receding rings, carried on the four inner pillars
+    const DOME_Z = -3.75;
+    const R = 1.6;
+    const plate = new THREE.Shape();
+    plate.moveTo(-6.3, -GUDH_S);
+    plate.lineTo(6.3, -GUDH_S);
+    plate.lineTo(6.3, -GUDH_N);
+    plate.lineTo(-6.3, -GUDH_N);
+    plate.closePath();
+    plate.holes.push(new THREE.Path().absarc(0, -DOME_Z, R, 0, Math.PI * 2, true));
+    const slab = new THREE.ExtrudeGeometry(plate, { depth: 0.1, bevelEnabled: false, curveSegments: 20 });
+    slab.rotateX(-Math.PI / 2);
+    add(g, slab, mats.ceiling, 0, GUDH_CEIL, 0, { cast: false });
+    const steps = [[R, 0], [R, 0.13], [1.34, 0.13], [1.34, 0.28], [1.06, 0.28], [1.06, 0.43], [0.78, 0.43], [0.78, 0.56], [0.5, 0.56], [0.5, 0.67], [0.02, 0.7]];
+    const corbel = lathe(steps.reverse(), 32).toNonIndexed(); // top -> bottom, so faces look inward
+    corbel.computeVertexNormals();
+    add(g, corbel, mats.ceiling, 0, GUDH_CEIL, DOME_Z, { cast: false });
+    for (const [r, y, n, w] of [[1.47, 0.1, 24, 0.13], [1.2, 0.25, 20, 0.13], [0.92, 0.4, 16, 0.13], [0.64, 0.53, 12, 0.12]]) {
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2;
+        add(g, new THREE.SphereGeometry(1, 6, 4), mats.cream, Math.cos(a) * r, GUDH_CEIL + y, DOME_Z + Math.sin(a) * r, { ry: -a, s: [w, 0.05, w * 0.72], cast: false });
+      }
+    }
+    for (const [r, y] of [[R + 0.03, -0.01], [0.5, 0.56]]) add(g, new THREE.TorusGeometry(r, 0.045, 5, 36), mats.brass, 0, GUDH_CEIL + y, DOME_Z, { rx: Math.PI / 2, cast: false });
+    add(g, lathe([[0, -0.42], [0.05, -0.32], [0.17, -0.2], [0.2, -0.08], [0.1, 0], [0.26, 0.08]], 12), mats.brass, 0, GUDH_CEIL + 0.62, DOME_Z, { cast: false }); // lotus pendant
+    for (const s of [-1, 1]) {
+      add(g, box(0.5, 0.26, depth - 0.3), mats.relief, s * 2.4, GUDH_CEIL - 0.13, midZ, { cast: false });
+      for (const z of [-5.15, -1.9]) g.add(buildHangingBell({ x: s * 1.45, y: GUDH_CEIL, z, mats }));
+    }
+    add(g, box(12.2, 0.26, 0.5), mats.relief, 0, GUDH_CEIL - 0.13, -1.9, { cast: false });
+    sabha.add(g);
+
+    const light = new THREE.PointLight(0xffc47a, 0, 15, 1.4);
+    light.position.set(0, 4.1, -2.9);
+    sabha.add(light);
+    lighting.registerAartiLight(light, 26, 0.7);
+  }
+
   // =========================================================================
-  // 5. GARBHAGRIHA & GUJARAT-NAGARA SHIKHARA
+  // 5. ANTARAAL, GARBHAGRIHA & GUJARAT-NAGARA SHIKHARA
   // =========================================================================
   const sanctumLight = new THREE.PointLight(0xff9a33, 0, 18, 1.5);
+
+  /** Stage 3: ornate vestibule from the Gudh Mandap to the sanctum doorway, watched by two peacocks. */
+  function buildAntaraal() {
+    const F = SANCTUM_FLOOR;
+    const TOP = SABHA_CEIL - 0.05;
+    const h = TOP - F;
+    const depth = ANT_S - ANT_N;
+    const zc = (ANT_S + ANT_N) / 2;
+    const g = groupAt(0, 0, 0, 'Antaraal');
+
+    // Floor one low step above the Gudh Mandap, with a carved threshold
+    add(g, box(ANT_HALF * 2 + 0.2, 0.3, depth - 0.1), mats.marble, 0, F - 0.15, zc - 0.05, { cast: false });
+    add(g, box(4.0, 0.2, 0.3), mats.relief, 0, F - 0.09, ANT_S, { cast: false });
+    add(g, box(4.0, 0.025, 0.12), mats.brass, 0, F + 0.02, ANT_S, { cast: false });
+    addCarpet(g, 0, F + 0.022, ANT_S - 0.2, ANT_N + 0.5, 2.4);
+
+    // Ceiling with lotus boss, side walls with peacock relief panels
+    add(g, box(ANT_HALF * 2 + 0.4, 0.12, depth + 0.1), mats.ceiling, 0, TOP + 0.06, zc, { cast: false });
+    for (const [r, t, mat] of [[0.95, 0.07, mats.cream], [0.62, 0.07, mats.brass], [0.3, 0.06, mats.cream]]) {
+      add(g, new THREE.TorusGeometry(r, t, 5, 28), mat, 0, TOP - 0.02, zc + 0.3, { rx: Math.PI / 2, cast: false });
+    }
+    for (const s of [-1, 1]) {
+      add(g, box(0.2, h + 0.1, depth), mats.ivory, s * (ANT_HALF + 0.1), F + h / 2, zc);
+      add(g, box(0.08, 0.7, depth), mats.marble, s * (ANT_HALF - 0.02), F + 0.35, zc, { cast: false });
+      add(g, box(0.1, 0.55, depth), mats.relief, s * (ANT_HALF - 0.02), TOP - 0.3, zc, { cast: false });
+      framed(g, s * ANT_HALF, F + 2.05, zc + 0.1, -s * Math.PI / 2, 1.9, 1.9, mats.peacockPanel, mats.brass, { border: 0.09 });
+
+      // Sanctum front wall beside the doorway: relief panel above each 3D guardian
+      add(g, box(ANT_HALF + 1.15 - 1.8, h + 0.1, 0.5), mats.ivory, s * (1.8 + (ANT_HALF + 1.15 - 1.8) / 2), F + h / 2, ANT_N - 0.25);
+      framed(g, s * 2.86, F + 2.98, ANT_N, 0, 0.94, 0.94, mats.peacockPanel, mats.brass, { border: 0.05 });
+      g.add(buildPeacock({ x: s * 2.74, y: F, z: ANT_N + 0.78, ry: -s * 0.3, mats }));
+    }
+    add(g, box(3.7, h - 3.45, 0.5), mats.ivory, 0, F + (h + 3.45) / 2, ANT_N - 0.25);
+    add(g, box(3.7, h - 3.45 + 0.9, 0.5), mats.ivory, 0, TOP + 0.45, ANT_N - 0.25, { cast: false });
+    sanctum.add(g);
+
+    const light = new THREE.PointLight(0xffb765, 0, 11, 1.4);
+    light.position.set(0, F + 3.7, ANT_S - 0.9);
+    sanctum.add(light);
+    lighting.registerAartiLight(light, 15, 0.75);
+  }
 
   function buildGarbhagriha() {
     const F = SANCTUM_FLOOR;
@@ -541,13 +776,14 @@ export function createBabulnathTemple(terrain, lighting) {
     add(sanctum, rathaTower([[0, 6.6], [0.25, 6.6], [0.36, 6.35], [0.52, 6.35], [0.66, 6.55], [0.78, 6.55], [0.92, 6.1], [F - 0.02, 6.1]]), mats.ivory);
     add(sanctum, box(9.0, 0.06, 10.6), mats.marble, 0, F - 0.02, 0.3, { cast: false });
 
-    // Cella walls with a clear South doorway
+    // Cella walls; the South side opens for the Antaraal
     add(sanctum, box(10.8, wallH, 1.1), mats.ivory, 0, wy, -5.0);
     for (const s of [-1, 1]) {
       add(sanctum, box(1.1, wallH, 10.8), mats.ivory, s * 5.0, wy, 0);
-      add(sanctum, box(3.7, wallH, 1.1), mats.ivory, s * 3.6, wy, 5.0);
+      add(sanctum, box(5.55 - ANT_HALF, wallH, 1.1), mats.ivory, s * (5.55 + ANT_HALF) / 2, wy, 5.0);
     }
-    add(sanctum, box(3.6, WALL_TOP - F - 3.6, 1.1), mats.ivory, 0, F + 3.6 + (wallH - 3.6) / 2, 5.0);
+    add(sanctum, box(ANT_HALF * 2, WALL_TOP - SABHA_CEIL, 1.1), mats.ivory, 0, (WALL_TOP + SABHA_CEIL) / 2, 5.0);
+    buildAntaraal();
     add(sanctum, box(9.2, 0.3, 9.2), mats.cream, 0, F + 5.5, 0, { cast: false });
     // Interior dado and frieze
     for (const [y, h, mat] of [[0.5, 1.0, mats.marble], [1.05, 0.1, mats.brass], [4.9, 0.35, mats.cream]]) {
@@ -638,9 +874,9 @@ export function createBabulnathTemple(terrain, lighting) {
     for (let i = 0; i < 8; i++) add(sanctum, cyl(0.02, 0.02, 1.7, 4), mats.steelFrame, Math.cos(i * Math.PI / 4) * 1.5, top - 0.9, Math.sin(i * Math.PI / 4) * 1.5, { cast: false });
     dhvaja.position.set(MAST_X, top + 3.0, 0);
 
-    sanctum.add(buildGarbhagrihaInterior({ x: 0, y: F, z: 0, textures, mats, lighting }));
+    sanctum.add(buildGarbhagrihaInterior({ x: 0, y: F, z: 0, doorZ: ANT_N + 0.07, mats }));
 
-    sanctumLight.position.set(0, F + 3.0, 3.0);
+    sanctumLight.position.set(0, F + 3.0, 2.9);
     sanctum.add(sanctumLight);
     lighting.registerAartiLight(sanctumLight, 26);
 
@@ -648,6 +884,13 @@ export function createBabulnathTemple(terrain, lighting) {
     glow.position.set(0, 12.5, 11.5);
     sanctum.add(glow);
     lighting.registerAartiLight(glow, 60);
+    for (const s of [-1, 1]) {
+      lighting.addUplight(
+        new THREE.Vector3(CX + s * 14, COURT_Y + 5.5, SANCTUM_Z + 15),
+        new THREE.Vector3(CX, COURT_Y + 14.5, SANCTUM_Z),
+        900,
+      );
+    }
   }
 
   // Animated saffron dhvaja: swallow-tailed cloth, rippled per frame
@@ -673,7 +916,9 @@ export function createBabulnathTemple(terrain, lighting) {
   sanctum.add(dhvaja);
   buildGarbhagriha(); // positions the dhvaja on its mast
 
+  const lampGlow = createLampGlow(group, textures.glow);
   for (const zone of [approach, courtyard, sabha, sanctum]) bakeStatic(zone);
+  group.add(lampGlow);
 
   // =========================================================================
   // 6. WALKABLE SURFACES
@@ -723,6 +968,12 @@ export function createBabulnathTemple(terrain, lighting) {
     return null;
   });
 
+  // Antaraal floor, continuous with the sanctum floor beyond it
+  registerWalkableSurface((x, z) => {
+    const lz = z - SANCTUM_Z;
+    return Math.abs(x - CX) <= ANT_HALF && lz <= ANT_S && lz >= ANT_N ? COURT_Y + SANCTUM_FLOOR : null;
+  });
+
   // =========================================================================
   // 7. ANIMATION
   // =========================================================================
@@ -747,6 +998,8 @@ export function createBabulnathTemple(terrain, lighting) {
       lastMode = evening;
       for (const m of reflective) m.envMapIntensity = evening ? 0.22 : 0.85;
     }
+    lampGlow.material.uniforms.uTime.value = elapsed;
+    lampGlow.material.uniforms.uStrength.value = evening ? 1 : 0.12;
     const flicker = 0.88 + 0.08 * Math.sin(elapsed * 9.1) + 0.06 * Math.sin(elapsed * 17.3 + 1.3);
     mats.flame.emissiveIntensity = (evening ? 3.4 : 1.6) * flicker;
     // The cella has no daylight, so its oil lamps keep it legible during Morning Darshan too
@@ -757,6 +1010,7 @@ export function createBabulnathTemple(terrain, lighting) {
     group,
     update,
     textures,
+    leafMaterial: mats.leaf,
     landmarks: {
       courtyardCenter: new THREE.Vector3(CX, COURT_Y, CZ + 8),
       courtyardY: COURT_Y,
@@ -764,7 +1018,10 @@ export function createBabulnathTemple(terrain, lighting) {
       stairStart: new THREE.Vector3(STAIR_START.x, STAIR_BASE_Y, STAIR_START.z),
       stairEnd: new THREE.Vector3(STAIR_END.x, STAIR_TOP_Y, STAIR_END.z),
       sanctumPos: new THREE.Vector3(CX, COURT_Y + 6, SANCTUM_Z),
-      // Preset 4: eye height at the North edge of the Sabhamandap, looking through the doorway
+      // Preset 5: just inside the Gudh Mandap, looking through the Antaraal to the sanctum doorway
+      innerHallViewPos: new THREE.Vector3(CX, COURT_Y + SABHA_FLOOR + 1.75, SABHA_Z + GUDH_S - 0.45),
+      innerHallTarget: new THREE.Vector3(CX, COURT_Y + SANCTUM_FLOOR + 1.75, SANCTUM_Z + ANT_N),
+      // Preset 4: eye height at the mouth of the Antaraal, looking through the doorway
       sanctumViewPos: new THREE.Vector3(CX, COURT_Y + SABHA_FLOOR + 1.75, SABHA_Z - 4.0),
       sanctumTarget: new THREE.Vector3(CX, COURT_Y + SANCTUM_FLOOR + 1.95, SANCTUM_Z + 1.1),
     },

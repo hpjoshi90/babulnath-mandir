@@ -34,11 +34,11 @@ const temple = createBabulnathTemple(terrain, lighting);
 scene.add(temple.group);
 
 // 4. Real 100-yard Mumbai Neighborhood from OSM Footprints
-const neighborhood = createNeighborhood(osmData, terrain, temple.textures.mumbaiFacade);
+const neighborhood = createNeighborhood(osmData, terrain, temple.textures, temple.leafMaterial);
 scene.add(neighborhood);
 
-// 5. Camera Presets (1: Road Entrance, 2: Temple Courtyard, 3: Aerial Overview, 4: Sanctum)
-const { courtyardY, gate, sanctumViewPos, sanctumTarget } = temple.landmarks;
+// 5. Camera Presets (1: Road Entrance, 2: Temple Courtyard, 3: Aerial Overview, 4: Sanctum, 5: Inner Hall)
+const { courtyardY, gate, sanctumViewPos, sanctumTarget, innerHallViewPos, innerHallTarget } = temple.landmarks;
 const EYE = 1.75;
 
 const presets = {
@@ -63,6 +63,12 @@ const presets = {
     mode: 'walk',
     pos: sanctumViewPos,
     target: sanctumTarget,
+  },
+  // Inside the Gudh Mandap: murals either side, twin peacock guardians through the Antaraal
+  '5': {
+    mode: 'walk',
+    pos: innerHallViewPos,
+    target: innerHallTarget,
   },
 };
 
@@ -109,6 +115,34 @@ window.__BABULNATH__ = {
     drawCalls: renderer.info.render.calls,
     triangles: renderer.info.render.triangles,
   }),
+};
+
+/** Triangles held by the whole scene graph (not just the current frustum), optionally per mesh. */
+function sceneTriangles() {
+  const byMesh = {};
+  let total = 0;
+  scene.traverse((o) => {
+    if (!o.isMesh) return;
+    const g = o.geometry;
+    const n = ((g.index ? g.index.count : g.attributes.position.count) / 3) * (o.isInstancedMesh ? o.count : 1);
+    const key = o.name || o.parent?.name || o.type;
+    byMesh[key] = (byMesh[key] || 0) + n;
+    total += n;
+  });
+  return { total, byMesh };
+}
+
+window.__babulnathDebug = {
+  presets: Object.keys(presets),
+  getTriangleCount: () => sceneTriangles().total,
+  getTriangleBreakdown: () => sceneTriangles().byMesh,
+  setPreset: window.__BABULNATH__.setPreset,
+  setLighting: window.__BABULNATH__.setLighting,
+  toggleLighting: () => {
+    window.__BABULNATH__.setLighting(lighting.getMode() === 'evening' ? 'morning' : 'evening');
+    return lighting.getMode();
+  },
+  getStats: () => ({ ...window.__BABULNATH__.getStats(), sceneTriangles: sceneTriangles().total }),
 };
 
 // Render Loop

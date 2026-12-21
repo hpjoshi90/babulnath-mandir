@@ -1,14 +1,18 @@
 import * as THREE from 'three';
 import {
-  add, amalaka, box, column, cyl, diya, dome, groupAt, kalash, lathe, rathaTower, scallopedArch, spireProfile, strand, toran,
+  add, amalaka, box, column, cyl, diya, dome, foliage, framed, garlandRing, glowMark, groupAt, kalash, lathe, rathaTower,
+  scallopedArch, spireProfile, strand, tint, toran, trishul,
 } from './details.js';
 import { raisedText } from './lettering.js';
+import { SHRINES } from './textures.js';
 
 /**
  * Site-specific Babulnath structures documented in docs/phase2b-visual-audit.md: the double-arched
  * road gate, the ₹1 lift with its gallery, Deepstambhs, crenellated parapets and the compound
  * buildings. Same conventions as details.js (+Z = South / road, metres, baked per zone by temple.js).
  */
+
+const TULSI = [0x4f9a3c, 0x3b7f34, 0x6db04a];
 
 const ball = (r, seg = 8) => new THREE.SphereGeometry(r, seg, Math.max(5, seg - 2));
 
@@ -251,13 +255,8 @@ export function buildLiftComplex({ x, zS, zN, baseY, courtY, bridge, getTerrainH
       const pz = zN - i * bay;
       add(g, box(0.14, 1.15, 0.14), mats.plaster, bx + s * (bw / 2 - 0.07), courtY + 1.75, pz, { cast: false });
       if (i === BAYS) break;
-      // Framed heritage picture on the knee wall
-      const pic = new THREE.PlaneGeometry(0.98, 0.68);
-      const uv = pic.attributes.uv;
-      const q = (i * 2 + (s > 0 ? 1 : 0)) % 4;
-      for (let k = 0; k < 4; k++) uv.setXY(k, (uv.getX(k) + (q % 2)) / 2, (uv.getY(k) + (q > 1 ? 1 : 0)) / 2);
-      add(g, box(0.04, 0.8, 1.1), mats.timber, bx + s * (inner - 0.01), courtY + 0.66, pz - bay / 2, { cast: false });
-      add(g, pic, mats.pictures, bx + s * (inner - 0.036), courtY + 0.66, pz - bay / 2, { ry: -s * Math.PI / 2, cast: false });
+      // Heritage temple painting on the white knee wall (the artwork includes its gilt frame)
+      framed(g, bx + s * inner, courtY + 0.62, pz - bay / 2, -s * Math.PI / 2, 0.86, 0.86, mats.painting, mats.timber, { border: 0.03 });
     }
   }
   // Mono-pitch corrugated roof falling west, over a plastered ceiling
@@ -316,9 +315,24 @@ export function buildDeepstambh({ x, y, z, mats }) {
       g.add(b);
     }
   }
+  for (const t of [1, 4, 7]) for (const a of [0.8, 2.4, 3.9, 5.5]) glowMark(g, Math.cos(a) * 0.75, y0 + t * tierH, Math.sin(a) * 0.75, 0.9);
+
+  // Tulsi vrindavan crown (1908): lotus neck, octagonal carved stone planter, holy-basil bush
   const top = y0 + H;
-  add(g, lathe([[0.34, 0], [0.5, 0.14], [0.52, 0.22], [0.3, 0.3], [0.26, 0.5], [0.42, 0.68], [0.44, 0.78], [0.2, 0.84]], 16), mats.cream, 0, top, 0);
-  add(g, lathe([[0, 0], [0.12, 0.08], [0.1, 0.18], [0, 0.4]], 8), mats.flame, 0, top + 0.8, 0, { cast: false });
+  add(g, lathe([[0.34, 0], [0.5, 0.12], [0.5, 0.18], [0.3, 0.26], [0.28, 0.4], [0.52, 0.54]], 16), mats.cream, 0, top, 0);
+  const py = top + 0.54;
+  add(g, cyl(0.7, 0.62, 0.12, 8), mats.ivory, 0, py + 0.06, 0);
+  add(g, cyl(0.6, 0.54, 0.5, 8), mats.relief, 0, py + 0.36, 0);
+  add(g, cyl(0.72, 0.64, 0.13, 8), mats.ivory, 0, py + 0.67, 0);
+  add(g, cyl(0.55, 0.55, 0.03, 8), mats.timber, 0, py + 0.74, 0, { cast: false });
+  for (let i = 0; i < 8; i++) {
+    const a = ((i + 0.5) / 8) * Math.PI * 2;
+    diya(g, Math.sin(a) * 0.63, py + 0.73, Math.cos(a) * 0.63, mats, 0.8);
+  }
+  for (let i = 0; i < 5; i++) add(g, cyl(0.012, 0.02, 0.6, 4), mats.timber, Math.cos(i * 1.26) * 0.12, py + 1.0, Math.sin(i * 1.26) * 0.12, { rz: -Math.cos(i * 1.26) * 0.3, rx: Math.sin(i * 1.26) * 0.3, cast: false });
+  foliage(g, mats.leaf, [0, py + 1.18, 0], [0.5, 0.52, 0.5], 60, 0.42, TULSI);
+  for (let i = 0; i < 7; i++) add(g, new THREE.ConeGeometry(0.022, 0.2, 5), mats.tulsiFlower, Math.cos(i * 2.4) * 0.05 * i, py + 1.76 - i * 0.035, Math.sin(i * 2.4) * 0.05 * i, { cast: false });
+  for (const a of [0, 2.1, 4.2]) glowMark(g, Math.cos(a) * 0.7, py + 0.85, Math.sin(a) * 0.7, 1.2);
   return g;
 }
 
@@ -595,5 +609,173 @@ export function buildSidePortico({ x, y, z, ry, len, depth, mats }) {
     const px = -len / 2 + (i + 0.5) * (len / bays);
     add(g, rathaTower([[0, 0.42, 0.12], [0.12, 0.42, 0.12], [0.12, 0.28, 0.1], [0.26, 0.24, 0.09], [0.44, 0.03, 0.05]], { simple: true }), mats.terracotta, px, H + 0.7, depth / 2 + 0.22);
   }
+  return g;
+}
+
+// =============================================================================================
+// 6. The six named subsidiary shrines
+// =============================================================================================
+
+/** Lotus of outward-leaning petals, sitting on y = 0. */
+function lotus(parent, mats, x, y, z, r, hex, petals = 10) {
+  const g = groupAt(x, y, z);
+  for (const [n, k, lean] of [[petals, 1, 1.0], [petals - 3, 0.7, 0.55]]) {
+    for (let i = 0; i < n; i++) {
+      const p = groupAt(0, 0, 0);
+      p.rotation.y = (i / n) * Math.PI * 2;
+      add(p, tint(ball(1, 6), hex), mats.paint, 0, r * 0.28, r * 0.5 * k, { rx: lean, s: [r * 0.24, r * 0.5, r * 0.07], cast: false });
+      g.add(p);
+    }
+  }
+  parent.add(g);
+}
+
+/** Seated, garlanded miniature murti with gilt crown(s); `heads` are fanned about the centre. */
+function miniMurti(parent, mats, x, y, z, { skin, cloth, heads = 1, arms = 1, s = 1 }) {
+  const g = groupAt(x, y, z);
+  g.scale.setScalar(s);
+  const E = (hex, r, p, rot = {}) => add(g, tint(ball(1, 9), hex), mats.paint, ...p, { ...rot, s: r, cast: false });
+  E(cloth, [0.27, 0.09, 0.19], [0, 0.09, 0.03]);
+  E(cloth, [0.15, 0.15, 0.13], [0, 0.2, 0]);
+  E(skin, [0.13, 0.18, 0.1], [0, 0.36, 0]);
+  for (const t of [-1, 1]) for (let k = 0; k < arms; k++) E(skin, [0.035, 0.14, 0.04], [t * (0.18 + k * 0.03), 0.38 + k * 0.09, 0.04], { rz: t * (0.5 + k * 1.1) });
+  for (let h = 0; h < heads; h++) {
+    const k = h - (heads - 1) / 2;
+    const hx = k * 0.125;
+    const hz = -Math.abs(k) * 0.045;
+    E(skin, [0.075, 0.09, 0.075], [hx, 0.6, hz + 0.02]);
+    add(g, lathe([[0.075, 0], [0.085, 0.03], [0.06, 0.09], [0.03, 0.14], [0, 0.2]], 8), mats.brass, hx, 0.655, hz, { cast: false });
+  }
+  garlandRing(g, mats, 0, 0.4, 0.07, 0.13, 0.17, 12, 0.024, { rx: 1.0 });
+  parent.add(g);
+}
+
+/** Vertical wheel / sunburst facing +Z. */
+function sunburst(parent, mats, x, y, z, r, rays) {
+  add(parent, cyl(r * 0.52, r * 0.52, 0.04, 20), mats.goldPaint, x, y, z, { rx: Math.PI / 2, cast: false });
+  add(parent, new THREE.TorusGeometry(r * 0.54, 0.02, 5, 20), mats.brass, x, y, z + 0.02, { cast: false });
+  for (let i = 0; i < rays; i++) {
+    const a = (i / rays) * Math.PI * 2;
+    const len = r * (i % 2 ? 0.34 : 0.48);
+    add(parent, new THREE.ConeGeometry(r * 0.09, len, 4), mats.goldPaint, x + Math.sin(a) * (r * 0.52 + len / 2), y + Math.cos(a) * (r * 0.52 + len / 2), z, { rz: -a, cast: false });
+  }
+}
+
+// Emblem builders: origin on the altar top, about 1.1 m of headroom, facing +Z
+const EMBLEMS = {
+  'lakshmi-narayan'(g, mats) {
+    lotus(g, mats, 0, 0, 0.02, 0.42, 0xf08db0, 12);
+    miniMurti(g, mats, -0.17, 0.2, 0, { skin: 0x3f6fae, cloth: 0xf2b322, arms: 2, s: 0.9 });
+    miniMurti(g, mats, 0.2, 0.2, 0.04, { skin: 0xf0c08a, cloth: 0xc21f3e, arms: 2, s: 0.8 });
+    // Sudarshana chakra on the left, white shankh on the right
+    add(g, new THREE.TorusGeometry(0.13, 0.022, 5, 18), mats.goldPaint, -0.55, 0.62, 0, { cast: false });
+    add(g, cyl(0.035, 0.035, 0.05, 8), mats.goldPaint, -0.55, 0.62, 0, { rx: Math.PI / 2, cast: false });
+    for (let i = 0; i < 4; i++) add(g, box(0.25, 0.02, 0.02), mats.goldPaint, -0.55, 0.62, 0, { rz: (i * Math.PI) / 4, cast: false });
+    add(g, cyl(0.015, 0.02, 0.5, 6), mats.brass, -0.55, 0.25, 0, { cast: false });
+    add(g, lathe([[0, 0], [0.03, 0.05], [0.1, 0.17], [0.115, 0.24], [0.075, 0.31], [0.055, 0.33], [0.045, 0.37], [0, 0.41]], 10), mats.ash, 0.56, 0.12, 0.05, { rz: -0.25, cast: false });
+    add(g, cyl(0.09, 0.12, 0.12, 8), mats.brass, 0.56, 0.06, 0.05, { cast: false });
+  },
+  'kashi-vishwanath'(g, mats) {
+    add(g, lathe([[0.4, 0], [0.4, 0.06], [0.24, 0.14], [0.26, 0.2], [0.42, 0.27], [0.42, 0.34], [0.36, 0.33], [0, 0.32]], 20), mats.silver, 0, 0, 0);
+    add(g, box(0.16, 0.06, 0.24), mats.silver, 0.45, 0.31, 0.1, { ry: 1.2, cast: false });
+    add(g, new THREE.CapsuleGeometry(0.15, 0.3, 5, 16), mats.lingam, 0, 0.5, 0);
+    for (let i = 0; i < 3; i++) add(g, new THREE.CylinderGeometry(0.154, 0.154, 0.02, 10, 1, true, -0.7, 1.4), mats.ash, 0, 0.52 + i * 0.038, 0, { cast: false });
+    add(g, new THREE.TorusGeometry(0.2, 0.028, 6, 20), mats.brass, 0, 0.36, 0, { rx: Math.PI / 2, cast: false });
+    add(g, ball(1, 8), mats.brass, 0, 0.86, -0.12, { s: [0.13, 0.16, 0.03], rx: 0.35, cast: false });
+    add(g, cyl(0.025, 0.03, 0.5, 6), mats.brass, 0, 0.6, -0.19, { cast: false });
+    trishul(g, mats, -0.5, 0, 0, 1.0);
+    garlandRing(g, mats, 0, 0.4, 0, 0.21, 0.21, 16, 0.03);
+  },
+  'virat-swaroop'(g, mats) {
+    sunburst(g, mats, 0, 0.62, -0.16, 0.6, 20);
+    miniMurti(g, mats, 0, 0.02, 0.04, { skin: 0x3a5f9c, cloth: 0xf2a21b, heads: 5, arms: 4, s: 1.12 });
+    // Great mukut above the central face
+    add(g, lathe([[0.1, 0], [0.12, 0.05], [0.09, 0.14], [0.05, 0.22], [0, 0.3]], 10), mats.brass, 0, 0.76, 0.05, { cast: false });
+  },
+  hanuman(g, mats) {
+    const E = (hex, r, p, rot = {}) => add(g, tint(ball(1, 9), hex), mats.paint, ...p, { ...rot, s: r, cast: false });
+    const skin = 0xe2481a;
+    for (const s of [-1, 1]) {
+      E(skin, [0.07, 0.22, 0.075], [s * 0.1, 0.2, 0], { rz: s * 0.12 });
+      E(skin, [0.055, 0.055, 0.1], [s * 0.13, 0.03, 0.05]);
+      E(skin, [0.05, 0.16, 0.055], [s * 0.23, 0.6, 0.03], { rz: s * 0.55 });
+    }
+    E(0xf2a21b, [0.17, 0.13, 0.13], [0, 0.4, 0]);
+    E(skin, [0.17, 0.2, 0.125], [0, 0.6, 0]);
+    E(skin, [0.105, 0.115, 0.105], [0, 0.87, 0.01]);
+    E(0xf08a50, [0.065, 0.048, 0.065], [0, 0.84, 0.09]);
+    for (const s of [-1, 1]) {
+      E(0xf08a50, [0.03, 0.04, 0.015], [s * 0.11, 0.88, 0]);
+      E(0x1a1208, [0.013, 0.015, 0.01], [s * 0.04, 0.9, 0.1]);
+    }
+    add(g, lathe([[0.1, 0], [0.11, 0.03], [0.08, 0.09], [0.04, 0.15], [0, 0.2]], 10), mats.brass, 0, 0.94, 0, { cast: false });
+    add(g, new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new THREE.Vector3(0, 0.4, -0.1), new THREE.Vector3(-0.3, 0.5, -0.14), new THREE.Vector3(-0.34, 0.85, -0.12), new THREE.Vector3(-0.22, 1.05, -0.1)]), 12, 0.025, 6), mats.sindoor, 0, 0, 0, { cast: false });
+    // Gada (mace)
+    add(g, lathe([[0.03, 0], [0.022, 0.05], [0.022, 0.5], [0.1, 0.56], [0.14, 0.68], [0.12, 0.8], [0.04, 0.87], [0, 0.95]], 12), mats.goldPaint, 0.42, 0, 0.08);
+    garlandRing(g, mats, 0, 0.62, 0.05, 0.16, 0.22, 16, 0.028, { rx: 1.05 });
+  },
+  'gayatri-mata'(g, mats) {
+    sunburst(g, mats, 0, 0.68, -0.18, 0.48, 16);
+    lotus(g, mats, 0, 0, 0.02, 0.42, 0xf0b428, 12);
+    miniMurti(g, mats, 0, 0.18, 0.02, { skin: 0xf3cf9c, cloth: 0xd9343f, heads: 5, arms: 3, s: 0.98 });
+  },
+  datta(g, mats) {
+    miniMurti(g, mats, 0, 0.02, 0, { skin: 0xd9a87c, cloth: 0xe8741e, heads: 3, arms: 3, s: 1.2 });
+    trishul(g, mats, -0.5, 0, 0, 1.08);
+    // Kamandalu: spouted water pot with a loop handle
+    add(g, lathe([[0, 0], [0.09, 0], [0.14, 0.08], [0.14, 0.16], [0.07, 0.23], [0.09, 0.27], [0.05, 0.31], [0, 0.33]], 12), mats.copper, 0.5, 0, 0.08);
+    add(g, new THREE.TorusGeometry(0.1, 0.014, 5, 12, Math.PI), mats.copper, 0.5, 0.26, 0.08, { cast: false });
+    add(g, cyl(0.014, 0.024, 0.13, 6), mats.copper, 0.65, 0.18, 0.08, { rz: -0.8, cast: false });
+  },
+};
+
+/** Carved white-marble devakulika with altar, emblem, diyas and bilingual plaque. Faces local +Z. */
+export function buildNamedShrine({ x, y, z, ry, id, mats }) {
+  const index = SHRINES.findIndex((s) => s.id === id);
+  const g = groupAt(x, y, z, `Shrine:${id}`);
+  g.rotation.y = ry;
+  const F = 0.7;
+  const H = 2.05;
+  add(g, box(2.4, 0.26, 2.0), mats.ivory, 0, 0.13, 0);
+  add(g, box(2.2, 0.36, 1.8), mats.relief, 0, 0.42, 0);
+  add(g, box(2.3, 0.1, 1.9), mats.marble, 0, F - 0.05, 0, { cast: false });
+  add(g, box(2.05, H, 0.14), mats.ivory, 0, F + H / 2, -0.76);
+  for (const s of [-1, 1]) {
+    add(g, box(0.14, H, 1.0), mats.ivory, s * 0.95, F + H / 2, -0.28);
+    add(g, box(0.03, 1.3, 0.7), mats.relief, s * 1.03, F + 1.05, -0.28, { cast: false });
+    add(g, box(0.27, 0.24, 0.27), mats.cream, s * 0.92, F + 0.12, 0.7);
+    add(g, cyl(0.085, 0.1, H - 0.4, 10), mats.cream, s * 0.92, F + H / 2, 0.7);
+    add(g, box(0.27, 0.16, 0.27), mats.cream, s * 0.92, F + H - 0.08, 0.7);
+  }
+  add(g, scallopedArch({ w: 1.96, h: 0.62, t: 0.14, openW: 1.66, rise: 0.48, foils: 5 }), mats.cream, 0, F + H - 0.62, 0.7);
+  add(g, toran(1.7, 0.3, { bays: 2, sag: 0.1 }), mats.toran, 0, F + H - 0.04, 0.8, { cast: false });
+
+  // Eave, plaque, stepped roof and miniature shikhara
+  const R = F + H;
+  add(g, box(2.7, 0.1, 2.2), mats.cream, 0, R + 0.05, 0);
+  add(g, box(2.74, 0.05, 2.24), mats.terracotta, 0, R - 0.02, 0, { cast: false });
+  add(g, box(2.2, 0.56, 1.7), mats.ivory, 0, R + 0.38, 0);
+  const [cu, cv] = [index % 2, 2 - Math.floor(index / 2)];
+  framed(g, 0, R + 0.44, 0.86, 0, 1.95, 0.65, mats.shrinePlaque, mats.brass, { border: 0.05, uv: [cu / 2, cv / 3, (cu + 1) / 2, (cv + 1) / 3] });
+  add(g, box(2.4, 0.1, 1.95), mats.cream, 0, R + 0.71, -0.05);
+  add(g, rathaTower(spireProfile(1.6, 0.8, 0.3, 4), { simple: true }), mats.blush, 0, R + 0.76, -0.08);
+  add(g, amalaka(0.34, 0.2, 10, 2), mats.cream, 0, R + 2.42, -0.08);
+  add(g, kalash(0.5, 9), mats.brass, 0, R + 2.5, -0.08);
+
+  // Gilded altar backdrop, throne, emblem, lamps
+  const altar = new THREE.PlaneGeometry(1.74, 1.96);
+  add(g, altar, mats.altar, 0, F + 1.0, -0.68, { cast: false });
+  add(g, box(1.5, 0.3, 0.72), mats.marble, 0, F + 0.15, -0.28);
+  add(g, box(1.54, 0.04, 0.76), mats.brass, 0, F + 0.31, -0.28, { cast: false });
+  const e = groupAt(0, F + 0.33, -0.28);
+  EMBLEMS[id](e, mats);
+  g.add(e);
+  for (const s of [-1, 1]) {
+    diya(g, s * 0.6, F, 0.4, mats, 1.5);
+    glowMark(g, s * 0.6, F + 0.16, 0.42, 1.1);
+    strand(g, mats, s * 0.74, F + H - 0.3, 0.76, 0.9, 0.04);
+  }
+  diya(g, 0, F, 0.5, mats, 1.8);
+  glowMark(g, 0, F + 0.2, 0.52, 1.5);
   return g;
 }

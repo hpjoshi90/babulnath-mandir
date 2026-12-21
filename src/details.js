@@ -273,10 +273,16 @@ export function scallopedArch({ w, h, t, openW, rise, foils = 7 }) {
 }
 
 /** Carved column: moulded square base, fluted shaft with ring bands, bell capital & corbel brackets. */
-export function column(parent, x, y, z, { h, r = 0.34, mats, shaft = mats.cream }) {
+export function column(parent, x, y, z, { h, r = 0.34, mats, shaft = mats.cream, carved = false }) {
   const g = groupAt(x, y, z);
   add(g, box(r * 3.1, 0.22, r * 3.1), mats.ivory, 0, 0.11, 0);
-  add(g, box(r * 2.7, 0.4, r * 2.7), mats.cream, 0, 0.42, 0);
+  add(g, box(r * 2.7, 0.4, r * 2.7), carved ? mats.relief : mats.cream, 0, 0.42, 0);
+  if (carved) {
+    // Square carved die on the shaft and a carved abacus block, as on the hall's main pillars
+    add(g, box(r * 2.3, 0.85, r * 2.3), mats.relief, 0, 1.5, 0);
+    for (const dy of [-0.46, 0.46]) add(g, box(r * 2.5, 0.07, r * 2.5), mats.ivory, 0, 1.5 + dy, 0, { cast: false });
+    add(g, box(r * 2.5, 0.3, r * 2.5), mats.relief, 0, h - 0.92, 0, { cast: false });
+  }
   add(g, box(r * 2.95, 0.1, r * 2.95), mats.ivory, 0, 0.67, 0);
   add(g, lathe([[r * 1.3, 0], [r * 1.42, 0.07], [r * 1.2, 0.14], [r * 1.05, 0.2]], 16), shaft, 0, 0.72, 0, { cast: false });
   const capH = 0.75;
@@ -329,6 +335,14 @@ const blob = (r, hex) => tint(new THREE.IcosahedronGeometry(r, 0), hex);
 const ORANGE = 0xff8a0f;
 const YELLOW = 0xffc414;
 
+/** Marigold swag dipping `sag` below the straight line between two points. */
+function swag(parent, mats, [x0, y0, z0], [x1, y1, z1], sag, count, r = 0.055) {
+  for (let i = 0; i <= count; i++) {
+    const t = i / count;
+    add(parent, blob(r, i % 4 === 3 ? YELLOW : ORANGE), mats.paint, x0 + (x1 - x0) * t, y0 + (y1 - y0) * t - sag * 4 * t * (1 - t), z0 + (z1 - z0) * t, { ry: i, cast: false });
+  }
+}
+
 /** Hanging string of marigold blossoms. */
 export function strand(parent, mats, x, y, z, len, r = 0.055) {
   const n = Math.max(2, Math.round(len / (r * 1.7)));
@@ -346,6 +360,71 @@ export function garlandRing(parent, mats, x, y, z, rx, ry, count, r = 0.07, rot 
     add(g, blob(r, i % 3 === 2 ? YELLOW : ORANGE), mats.paint, Math.cos(a) * rx, 0, Math.sin(a) * ry, { ry: i, cast: false });
   }
   parent.add(g);
+}
+
+/** Marks a lamp position; temple.js collects these into the single evening halo cloud. */
+export function glowMark(parent, x, y, z, size = 0.8) {
+  const o = new THREE.Object3D();
+  o.position.set(x, y, z);
+  o.userData.glow = size;
+  parent.add(o);
+}
+
+/** Framed picture: timber/brass border box with an image plane on its local +Z face. */
+export function framed(parent, x, y, z, ry, w, h, mat, frameMat, { border = 0.08, uv = null } = {}) {
+  const g = groupAt(x, y, z);
+  g.rotation.y = ry;
+  add(g, box(w + border * 2, h + border * 2, 0.07), frameMat, 0, 0, 0.035, { cast: false });
+  const pic = new THREE.PlaneGeometry(w, h);
+  if (uv) {
+    const [u0, v0, u1, v1] = uv;
+    const a = pic.attributes.uv;
+    for (let i = 0; i < 4; i++) a.setXY(i, u0 + a.getX(i) * (u1 - u0), v0 + a.getY(i) * (v1 - v0));
+  }
+  add(g, pic, mat, 0, 0, 0.078, { cast: false });
+  parent.add(g);
+}
+
+/**
+ * Leaf-card foliage filling an ellipsoid: alpha-cut quads near its surface with radial normals, so a
+ * crown shades as one soft volume. `hexes` tints cards in turn through vertex colours (mats.leaf).
+ */
+export function foliage(parent, mat, [cx, cy, cz], [rx, ry, rz], count, size, hexes, cast = true) {
+  const pos = [];
+  const nor = [];
+  const uv = [];
+  const col = [];
+  const idx = [];
+  const n = new THREE.Vector3();
+  const q = new THREE.Quaternion();
+  const e = new THREE.Euler();
+  const v = new THREE.Vector3();
+  const c = new THREE.Color();
+  for (let i = 0; i < count; i++) {
+    const h = 1 - 1.72 * ((i + 0.5) / count); // skip the hidden underside
+    const a = i * 2.39996 + cx * 1.7 + cz;
+    const r = Math.sqrt(Math.max(0, 1 - h * h));
+    n.set(Math.cos(a) * r, h, Math.sin(a) * r);
+    const jitter = 0.72 + 0.26 * Math.abs(Math.sin(i * 12.9 + cx));
+    q.setFromEuler(e.set(Math.sin(i * 7.1) * 0.7 - n.y * 1.1, a + Math.PI / 2 + Math.sin(i * 3.7) * 0.8, i * 1.9));
+    c.set(hexes[i % hexes.length]).multiplyScalar(0.62 + 0.38 * (h * 0.5 + 0.5));
+    const s = size * (0.8 + 0.4 * Math.abs(Math.sin(i * 5.3)));
+    for (const [dx, dy] of [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]]) {
+      v.set(dx * s, dy * s, 0).applyQuaternion(q);
+      pos.push(cx + n.x * rx * jitter + v.x, cy + n.y * ry * jitter + v.y, cz + n.z * rz * jitter + v.z);
+      nor.push(n.x, n.y * 0.8 + 0.35, n.z);
+      uv.push(dx + 0.5, dy + 0.5);
+      col.push(c.r, c.g, c.b);
+    }
+    idx.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx);
+  add(parent, g, mat, 0, 0, 0, { cast });
 }
 
 /** Small clay/brass diya bowl with teardrop flame. */
@@ -366,6 +445,7 @@ const STALLS = [
   { x: -2.7, z: 36.6, ry: 1.28 }, { x: 13.4, z: 37.4, ry: -Math.PI / 2 },
 ];
 const AWNINGS = [0xe8621d, 0xc62c22, 0xf2a21b, 0x2f8048];
+const TARPS = [null, 0x2c62a8, null, 0xd9cfb4, null, 0x2c62a8, 0xd9cfb4, null]; // blue / cream tarpaulins, else striped cloth
 
 function flowerHeap(parent, mats, x, y, z, r, colors, count, br) {
   for (let i = 0; i < count; i++) {
@@ -396,7 +476,7 @@ function basket(parent, mats, x, y, z, kind) {
   }
 }
 
-export function buildFlowerStalls({ getTerrainHeight, textures, mats, lighting }) {
+export function buildFlowerStalls({ getTerrainHeight, mats, lighting }) {
   const g = groupAt(0, 0, 0, 'FlowerStalls');
   const wood = 0x6e472b;
   const woodDark = 0x4b2e1b;
@@ -421,16 +501,22 @@ export function buildFlowerStalls({ getTerrainHeight, textures, mats, lighting }
       basket(st, mats, -1.32 + k * 0.66, 0.84, 0.5, kinds[(k + i) % 5]);
       if (k < 4) basket(st, mats, -1.0 + k * 0.66, 1.12, -0.03, kinds[(k * 2 + i + 1) % 5]);
     }
-    // Back shelf: brass kalash vessels, steel milk cans, coconuts
+    // Back shelf: stacked brass lotas between steel milk cans
     for (let k = 0; k < 6; k++) {
       const kx = -1.35 + k * 0.54;
       if ((k + i) % 3 === 0) {
-        add(st, lathe([[0, 0], [0.13, 0], [0.14, 0.26], [0.07, 0.34], [0.08, 0.4], [0, 0.42]], 12), mats.silver, kx, 1.4, -0.5, { cast: false });
+        add(st, lathe([[0, 0], [0.13, 0], [0.14, 0.26], [0.07, 0.34], [0.08, 0.4], [0, 0.42]], 10), mats.silver, kx, 1.4, -0.5, { cast: false });
       } else {
-        add(st, lathe([[0, 0], [0.08, 0], [0.16, 0.1], [0.16, 0.18], [0.07, 0.25], [0.12, 0.3], [0.03, 0.31]], 12), mats.brass, kx, 1.4, -0.5, { cast: false });
-        add(st, blob(0.09, (k + i) % 3 === 1 ? 0x6b4526 : 0x2f8a3d), mats.paint, kx, 1.76, -0.5, { cast: false });
+        const tall = (k + i) % 2 ? 3 : 2;
+        for (let n = 0; n < tall; n++) {
+          const ls = 1 - n * 0.16;
+          add(st, lathe([[0.07, 0], [0.15, 0.08], [0.15, 0.15], [0.075, 0.21], [0.115, 0.25]], 9), mats.brass, kx, 1.4 + n * 0.21, -0.5, { s: ls, cast: false });
+        }
+        if (tall === 2) add(st, blob(0.09, k % 2 ? 0x6b4526 : 0x2f8a3d), mats.paint, kx, 1.86, -0.5, { cast: false });
       }
     }
+    // Marigold display board behind the shelf
+    framed(st, 0, 2.12, -0.8, 0, 3.2, 1.36, mats.stallPanel, mats.timber, { border: 0.05, uv: [0.03, 0.44, 0.97, 0.9] });
 
     // Posts and striped cloth awning with scalloped valance
     for (const px of [-1.68, 1.68]) {
@@ -440,30 +526,48 @@ export function buildFlowerStalls({ getTerrainHeight, textures, mats, lighting }
     const cloth = AWNINGS[i % 4];
     const strips = 8;
     const sw = 3.8 / strips;
+    const tarp = TARPS[i];
+    if (tarp) {
+      // Weathered tarpaulin slung over the frame, sagging between the posts
+      const sheet = new THREE.PlaneGeometry(4.1, 2.7, 8, 5);
+      sheet.rotateX(-Math.PI / 2);
+      const p = sheet.attributes.position;
+      for (let k = 0; k < p.count; k++) {
+        const u = p.getX(k) / 2.05;
+        const v = p.getZ(k) / 1.35;
+        p.setY(k, 2.95 - v * 0.27 - 0.2 * (1 - u * u) * (1 - v * v) + 0.035 * Math.sin(k * 2.3) - (v > 0.95 ? 0.16 : 0));
+      }
+      sheet.computeVertexNormals();
+      add(st, tint(sheet, tarp), mats.paint, 0, 0, 0.12);
+    }
     for (let k = 0; k < strips; k++) {
       const hex = k % 2 ? 0xfbe9c6 : cloth;
       const kx = -1.9 + (k + 0.5) * sw;
-      add(st, tint(box(sw, 0.04, 2.25), hex), mats.paint, kx, 2.85, 0.12, { rx: 0.17 });
-      const flap = new THREE.CylinderGeometry(sw / 2, sw / 2, 0.03, 10, 1, false, 0, Math.PI);
+      if (!tarp) add(st, tint(box(sw, 0.04, 2.25), hex), mats.paint, kx, 2.85, 0.12, { rx: 0.17 });
+      const flap = new THREE.CylinderGeometry(sw / 2, sw / 2, 0.03, 8, 1, false, 0, Math.PI);
       flap.rotateX(Math.PI / 2);
       flap.rotateZ(-Math.PI / 2);
       add(st, tint(flap, hex), mats.paint, kx, 2.64, 1.24, { cast: false });
     }
 
-    // Garlands for sale + evening bulbs
+    // Garlands for sale, swags looped along the eave, and bulbs that come on at dusk
     for (let k = 0; k < 9; k++) strand(st, mats, -1.5 + k * 0.375, 2.55, 0.92, k % 2 ? 0.55 : 0.85, 0.05);
-    for (const bx of [-0.85, 0.85]) {
-      add(st, tint(cyl(0.01, 0.01, 0.4, 4), 0x222222), mats.paint, bx, 2.62, 0.3, { cast: false });
-      add(st, new THREE.SphereGeometry(0.1, 10, 8), mats.lamp, bx, 2.38, 0.3, { cast: false });
+    for (let k = 0; k < 3; k++) swag(st, mats, [-1.8 + k * 1.2, 2.6, 1.3], [-0.6 + k * 1.2, 2.6, 1.3], 0.24, 11);
+    add(st, tint(cyl(0.008, 0.008, 3.3, 3), 0x222222), mats.paint, 0, 2.56, 0.45, { rz: Math.PI / 2, cast: false });
+    for (const bx of [-1.2, -0.4, 0.4, 1.2]) {
+      add(st, new THREE.SphereGeometry(0.075, 7, 5), mats.lamp, bx, 2.45, 0.45, { cast: false });
+      glowMark(st, bx, 2.45, 0.45, 1.3);
     }
     g.add(st);
   });
 
-  // One shared light keeps the forward-lighting cost flat
-  const light = new THREE.PointLight(0xffa748, 0, 24, 1.5);
-  light.position.set(-0.5, getTerrainHeight(-0.5, 48) + 4.6, 48);
-  g.add(light);
-  lighting.registerAartiLight(light, 34);
+  // Two shared lights spill over the lane and keep the forward-lighting cost flat
+  for (const [lx, lz, power] of [[-0.5, 47.5, 38], [-3.6, 54.5, 26]]) {
+    const light = new THREE.PointLight(0xffa748, 0, 24, 1.5);
+    light.position.set(lx, getTerrainHeight(lx, lz) + 3.9, lz);
+    g.add(light);
+    lighting.registerAartiLight(light, power, 0.05);
+  }
   return g;
 }
 
@@ -530,7 +634,7 @@ function sculptKurma(mats) {
   return k;
 }
 
-export function buildNandiPavilion({ x, y, z, textures, mats, lighting }) {
+export function buildNandiPavilion({ x, y, z, mats, lighting }) {
   const g = groupAt(x, y, z, 'NandiPavilion');
   const W = 5.6;
   const P = 2.15;
@@ -585,15 +689,15 @@ export function buildNandiPavilion({ x, y, z, textures, mats, lighting }) {
 }
 
 // =============================================================================================
-// 3. Garbhagriha interior — origin = sanctum floor centre, doorway plane at local z = +5
+// 3. Garbhagriha interior — origin = sanctum floor centre, doorway plane at local z = `doorZ`,
+//    opening South into the Antaraal
 // =============================================================================================
-export function buildGarbhagrihaInterior({ x, y, z, textures, mats, lighting }) {
+export function buildGarbhagrihaInterior({ x, y, z, doorZ, mats }) {
   const g = groupAt(x, y, z, 'GarbhagrihaInterior');
 
   // --- Doorway: three receding shakhas in brass / silver / brass ---
-  const doorZ = 5.62;
   const OW = 1.62; // clear half-opening
-  const OH = 3.55;
+  const OH = 3.3;
   const frames = [[mats.silver, 0, 0.17, 0.2], [mats.brass, 0.17, 0.2, 0.3], [mats.silver, 0.37, 0.24, 0.42]];
   for (const [mat, off, w, d] of frames) {
     for (const s of [-1, 1]) add(g, box(w, OH + off + w, d), mat, s * (OW + off + w / 2), (OH + off + w) / 2, doorZ);
@@ -601,7 +705,7 @@ export function buildGarbhagrihaInterior({ x, y, z, textures, mats, lighting }) 
   }
   for (const s of [-1, 1]) {
     // Repoussé bosses and jamb-foot kumbhas
-    for (let i = 0; i < 9; i++) {
+    for (let i = 0; i < 8; i++) {
       ellipsoid(g, mats.brass, [0.075, 0.075, 0.05], [s * (OW + 0.49), 0.85 + i * 0.36, doorZ + 0.22], {}, 8);
       add(g, box(0.09, 0.09, 0.04), mats.silver, s * (OW + 0.27), 0.7 + i * 0.36, doorZ + 0.16, { rz: Math.PI / 4, cast: false });
     }
@@ -613,21 +717,25 @@ export function buildGarbhagrihaInterior({ x, y, z, textures, mats, lighting }) 
   add(g, scallopedArch({ w: OW * 2, h: 1.02, t: 0.1, openW: OW * 2 - 0.08, rise: 0.92, foils: 9 }), mats.brass, 0, OH - 1.02, doorZ - 0.02);
   add(g, box(4.95, 0.2, 0.62), mats.brass, 0, OH + 0.71, doorZ);
   add(g, box(5.2, 0.1, 0.72), mats.silver, 0, OH + 0.86, doorZ);
-  add(g, scallopedArch({ w: 2.3, h: 0.95, t: 0.14, openW: 1.4, rise: 0.6, foils: 5 }), mats.brass, 0, OH + 0.9, doorZ + 0.08);
-  ellipsoid(g, mats.sindoor, [0.18, 0.22, 0.12], [0, OH + 1.12, doorZ + 0.14], {}, 10);
-  ellipsoid(g, mats.sindoor, [0.12, 0.12, 0.1], [0, OH + 1.38, doorZ + 0.17], {}, 10);
-  for (const s of [-1, 0, 1]) add(g, kalash(s ? 0.35 : 0.45, 10), mats.brass, s * 1.05, OH + 1.5, doorZ + 0.08);
+  const crest = groupAt(0, OH + 0.9, doorZ + 0.08);
+  crest.scale.setScalar(0.4); // tucks under the Antaraal ceiling
+  add(crest, scallopedArch({ w: 2.3, h: 0.95, t: 0.14, openW: 1.4, rise: 0.6, foils: 5 }), mats.brass);
+  ellipsoid(crest, mats.sindoor, [0.18, 0.22, 0.12], [0, 0.22, 0.06], {}, 10);
+  ellipsoid(crest, mats.sindoor, [0.12, 0.12, 0.1], [0, 0.48, 0.09], {}, 10);
+  for (const s of [-1, 0, 1]) add(crest, kalash(s ? 0.35 : 0.45, 10), mats.brass, s * 1.05, 0.6, 0);
+  g.add(crest);
   add(g, toran(3.9, 0.55, { bays: 3, sag: 0.1 }), mats.toran, 0, OH + 0.68, doorZ + 0.38, { cast: false });
-  for (const s of [-1, 1]) strand(g, mats, s * (OW + 0.7), OH + 0.5, doorZ + 0.32, 2.3, 0.065);
 
-  // Tall brass samai lamps flanking the doorway
+  // Tall brass samai lamps just inside the Antaraal, clear of the peacock guardians
   for (const s of [-1, 1]) {
-    const lx = s * 2.72;
-    add(g, lathe([[0.3, 0], [0.3, 0.06], [0.14, 0.14], [0.06, 0.24], [0.1, 0.42], [0.045, 0.52], [0.045, 1.0], [0.09, 1.08], [0.045, 1.16], [0.05, 1.45], [0.3, 1.54], [0.32, 1.6], [0.05, 1.58], [0.03, 1.85], [0, 1.95]], 14), mats.brass, lx, -0.2, doorZ + 0.55);
+    const lx = s * 2.95;
+    const lz = doorZ + 2.45;
+    add(g, lathe([[0.3, 0], [0.3, 0.06], [0.14, 0.14], [0.06, 0.24], [0.1, 0.42], [0.045, 0.52], [0.045, 1.0], [0.09, 1.08], [0.045, 1.16], [0.05, 1.45], [0.3, 1.54], [0.32, 1.6], [0.05, 1.58], [0.03, 1.85], [0, 1.95]], 14), mats.brass, lx, 0, lz);
     for (let i = 0; i < 5; i++) {
       const a = (i / 5) * Math.PI * 2 + 0.3;
-      diya(g, lx + Math.cos(a) * 0.26, 1.36, doorZ + 0.55 + Math.sin(a) * 0.26, mats, 0.9);
+      diya(g, lx + Math.cos(a) * 0.26, 1.56, lz + Math.sin(a) * 0.26, mats, 0.9);
     }
+    glowMark(g, lx, 1.75, lz, 1.1);
   }
 
   // --- Yoni / jaladhari pedestal: lotus-moulded, spout (pranala) draining North ---
@@ -677,7 +785,7 @@ export function buildGarbhagrihaInterior({ x, y, z, textures, mats, lighting }) 
     new THREE.Vector3(0, base + 1.35, cz - 0.84),
     new THREE.Vector3(0, base + 1.62, cz - 0.6),
   );
-  add(g, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 150, 0.082, 8), mats.copper);
+  add(g, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 150, 0.082, 8), mats.brass);
   // Flared cobra hood with five heads fanned above the crown, facing South
   const hood = groupAt(0, base + 1.72, cz - 0.42);
   hood.rotation.x = 0.3;
@@ -688,19 +796,19 @@ export function buildGarbhagrihaInterior({ x, y, z, textures, mats, lighting }) 
   flare.bezierCurveTo(0.25, 0.74, 0.55, 0.62, 0.55, 0.36);
   flare.bezierCurveTo(0.52, 0.02, 0.14, -0.05, 0.08, -0.32);
   flare.closePath();
-  add(hood, new THREE.ExtrudeGeometry(flare, { depth: 0.05, bevelEnabled: true, bevelSize: 0.03, bevelThickness: 0.03, bevelSegments: 2, curveSegments: 10 }), mats.copper, 0, 0, -0.03);
+  add(hood, new THREE.ExtrudeGeometry(flare, { depth: 0.05, bevelEnabled: true, bevelSize: 0.03, bevelThickness: 0.03, bevelSegments: 2, curveSegments: 10 }), mats.brass, 0, 0, -0.03);
   // Belly scutes up the central throat
   for (let i = 0; i < 9; i++) {
     const t = i / 8;
-    add(hood, box(0.11 + t * 0.15, 0.035, 0.03), mats.brass, 0, -0.2 + t * 0.62, 0.065, { cast: false });
+    add(hood, box(0.11 + t * 0.15, 0.035, 0.03), mats.goldPaint, 0, -0.2 + t * 0.62, 0.065, { cast: false });
   }
   for (let i = -2; i <= 2; i++) {
     const a = i * 0.5;
     const hx = Math.sin(a) * 0.56;
     const hy = 0.22 + Math.cos(a) * 0.52;
-    if (i) ellipsoid(hood, mats.brass, [0.055, 0.15, 0.02], [hx * 0.72, hy - 0.2, 0.055], { rz: -a * 0.8 }, 10);
-    ellipsoid(hood, mats.copper, [0.07, 0.15, 0.06], [hx * 0.95, hy - 0.03, 0.03], { rz: -a }, 10); // neck
-    ellipsoid(hood, mats.copper, [0.068, 0.05, 0.12], [hx, hy + 0.08, 0.11], {}, 12); // head
+    if (i) ellipsoid(hood, mats.goldPaint, [0.055, 0.15, 0.02], [hx * 0.72, hy - 0.2, 0.055], { rz: -a * 0.8 }, 10);
+    ellipsoid(hood, mats.brass, [0.07, 0.15, 0.06], [hx * 0.95, hy - 0.03, 0.03], { rz: -a }, 10); // neck
+    ellipsoid(hood, mats.brass, [0.068, 0.05, 0.12], [hx, hy + 0.08, 0.11], {}, 12); // head
     for (const s of [-1, 1]) ellipsoid(hood, mats.sindoor, [0.014, 0.014, 0.014], [hx + s * 0.045, hy + 0.1, 0.17], {}, 6);
   }
   g.add(hood);
@@ -721,12 +829,72 @@ export function buildGarbhagrihaInterior({ x, y, z, textures, mats, lighting }) 
   // Trishul with damaru beside the pedestal
   trishul(g, mats, 1.75, 0, cz - 0.6, 2.7);
 
+  // Heaped marigold and bilva-patra offerings before the pitham
+  for (const [ox, kind] of [[-0.95, 'marigold'], [0.95, 'bilva']]) basket(g, mats, ox, 0.14, cz + 1.5, kind);
+  flowerHeap(g, mats, 0, 0.16, cz + 1.5, 0.3, [ORANGE, 0x2f8a3d, YELLOW, 0xf6f2e4], 18, 0.06);
+
   // Oil lamps on the floor and wall niches
   for (const s of [-1, 1]) {
     for (let i = 0; i < 3; i++) diya(g, s * (1.55 + i * 0.16), 0.14, cz + 1.55 - i * 0.42, mats, 1.35);
     add(g, box(0.5, 0.08, 1.4), mats.brass, s * 4.2, 1.7, 0.4, { cast: false });
     for (let i = 0; i < 3; i++) diya(g, s * 4.15, 1.74, 0 + i * 0.4, mats, 1.5);
+    glowMark(g, s * 1.62, 0.4, cz + 1.2, 1.1);
+    glowMark(g, s * 4.0, 1.95, 0.4, 1.2);
   }
+  return g;
+}
+
+/**
+ * Antaraal doorway guardian: ivory marble peacock with a raised, brass-eyed train and brass crest.
+ * Faces local +Z; about 2 m tall on its pedestal, 1.5 m across the fan.
+ */
+export function buildPeacock({ x, y, z, ry = 0, mats }) {
+  const g = groupAt(x, y, z, 'PeacockGuardian');
+  g.rotation.y = ry;
+  add(g, box(0.86, 0.34, 0.66), mats.relief, 0, 0.17, 0);
+  add(g, box(0.94, 0.06, 0.74), mats.brass, 0, 0.37, 0, { cast: false });
+  const b = groupAt(0, 0.4, 0);
+  g.add(b);
+  const M = mats.guardian;
+
+  // Raised train: two tiers of tapering plumes, each tipped with a brass ocellus
+  for (const [count, len, spread, zz] of [[11, 1.12, 0.74, -0.2], [8, 0.8, 0.62, -0.13]]) {
+    for (let i = 0; i < count; i++) {
+      const a = ((i / (count - 1)) * 2 - 1) * spread;
+      const f = groupAt(0, 0.42, zz);
+      f.rotation.set(-0.08, 0, -a);
+      add(f, lathe([[0.012, 0], [0.05, len * 0.45], [0.1, len * 0.82], [0.075, len * 0.95], [0, len]], 6), M, 0, 0, 0, { s: [1, 1, 0.3] });
+      add(f, new THREE.CircleGeometry(0.062, 10), mats.brass, 0, len * 0.84, 0.034, { cast: false });
+      add(f, new THREE.CircleGeometry(0.028, 8), mats.peacockBlue, 0, len * 0.83, 0.037, { cast: false });
+      b.add(f);
+    }
+  }
+  // Body, folded wings, legs
+  ellipsoid(b, M, [0.2, 0.25, 0.28], [0, 0.44, 0.06], { rx: -0.35 }, 14);
+  for (const s of [-1, 1]) {
+    ellipsoid(b, M, [0.06, 0.17, 0.25], [s * 0.18, 0.46, 0.0], { rx: -0.5 }, 10);
+    for (let k = 0; k < 3; k++) ellipsoid(b, mats.brass, [0.012, 0.022, 0.12], [s * 0.235, 0.4 + k * 0.06, -0.02], { rx: -0.5 }, 6);
+    add(b, cyl(0.02, 0.026, 0.26, 6), mats.brass, s * 0.08, 0.13, 0.08);
+    for (const t of [-0.5, 0, 0.5]) add(b, cyl(0.009, 0.014, 0.12, 4), mats.brass, s * 0.08 + Math.sin(t) * 0.05, 0.015, 0.13, { rx: Math.PI / 2, ry: 0, rz: -t, cast: false });
+  }
+  // Swan-curved neck with a brass collar
+  const neck = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0.52, 0.2), new THREE.Vector3(0, 0.74, 0.32), new THREE.Vector3(0, 0.97, 0.27), new THREE.Vector3(0, 1.17, 0.29),
+  ]);
+  add(b, new THREE.TubeGeometry(neck, 12, 0.075, 9), M);
+  add(b, new THREE.TorusGeometry(0.085, 0.018, 5, 14), mats.brass, 0, 0.74, 0.315, { rx: 1.35, cast: false });
+  ellipsoid(b, M, [0.085, 0.09, 0.115], [0, 1.21, 0.32], {}, 12);
+  add(b, new THREE.ConeGeometry(0.032, 0.13, 7), mats.brass, 0, 1.19, 0.47, { rx: Math.PI / 2 + 0.15 });
+  for (const s of [-1, 1]) ellipsoid(b, mats.peacockBlue, [0.016, 0.02, 0.02], [s * 0.075, 1.225, 0.36], {}, 6);
+  // Fan crest
+  for (let i = -2; i <= 2; i++) {
+    const c = groupAt(0, 1.27, 0.3);
+    c.rotation.z = -i * 0.32;
+    add(c, cyl(0.006, 0.006, 0.17, 4), mats.brass, 0, 0.085, 0, { cast: false });
+    add(c, new THREE.IcosahedronGeometry(0.024, 0), mats.brass, 0, 0.18, 0, { cast: false });
+    b.add(c);
+  }
+  garlandRing(b, mats, 0, 0.6, 0.2, 0.17, 0.2, 14, 0.035, { rx: 0.7 });
   return g;
 }
 

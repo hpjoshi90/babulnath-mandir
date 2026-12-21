@@ -4,7 +4,7 @@ const CARDINALS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 
 /**
  * Wires the minimal heritage HUD: compass heading, live zone + ASL elevation,
- * Walk/Fly button, Morning Darshan / Evening Aarti toggle, and 1/2/3/4 preset buttons.
+ * Walk/Fly button, Morning Darshan / Evening Aarti toggle, and 1-5 preset buttons.
  */
 export function createUI({ controls, lighting }) {
   const zoneEl = document.getElementById('zone-label');
@@ -61,8 +61,12 @@ export function createUI({ controls, lighting }) {
 
   function getZoneLabel(pos) {
     if (pos.y > 55) return 'Aerial — Malabar Hill & Babulnath';
-    if (pos.x > -3 && pos.x < 7 && pos.z > -61 && pos.z < -44 && pos.y < 45) {
-      return 'Garbhagriha Darshan';
+    // The four interior stages, South to North along the temple axis
+    if (pos.x > -4.4 && pos.x < 8.4 && pos.z > -61 && pos.z < -34.6 && pos.y < 45) {
+      if (pos.z < -50.4) return 'Garbhagriha — Inner Sanctum';
+      if (pos.z < -47.1) return 'Antaraal — Peacock Vestibule';
+      if (pos.z < -41.5) return 'Gudh Mandap — Inner Hall';
+      return 'Sabha Mandap — Assembly Hall';
     }
     if (pos.x > -20 && pos.x < 24 && pos.z > -68 && pos.z < -19) {
       return 'Temple Courtyard & Sabhamandap';

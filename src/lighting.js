@@ -22,6 +22,16 @@ export function createLighting(scene) {
   sun.shadow.bias = -0.0005;
   scene.add(sun);
 
+  // Warm uplights raking the ivory shikhara from the courtyard; dark by day
+  /** Evening-only spotlight from `from` towards `to` (Vector3s). */
+  function addUplight(from, to, intensity) {
+    const spot = new THREE.SpotLight(0xffa04a, 0, 60, 0.5, 0.7, 1.1);
+    spot.position.copy(from);
+    spot.target.position.copy(to);
+    scene.add(spot, spot.target);
+    registerAartiLight(spot, intensity, 0);
+  }
+
   // Subtle fill light from coastal west/south
   const fill = new THREE.DirectionalLight(0x9bc4e8, 0.45);
   fill.position.set(-70, 50, -60);
@@ -35,30 +45,41 @@ export function createLighting(scene) {
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
+    fog: false,
     uniforms: {
-      uTopColor: { value: new THREE.Color('#4a86c5') },
-      uHorizonColor: { value: new THREE.Color('#f7dfba') },
-      uBottomColor: { value: new THREE.Color('#c9b79c') },
+      uTopColor: { value: new THREE.Color() },
+      uHorizonColor: { value: new THREE.Color() },
+      uSeaColor: { value: new THREE.Color() },
+      uSunColor: { value: new THREE.Color() },
+      uSunDir: { value: new THREE.Vector3(0, 1, 0) },
+      uHaze: { value: 0.2 },
     },
     vertexShader: `
-      varying vec3 vWorldPos;
+      varying vec3 vDir;
       void main() {
-        vec4 wp = modelMatrix * vec4(position, 1.0);
-        vWorldPos = wp.xyz;
-        gl_Position = projectionMatrix * viewMatrix * wp;
+        vDir = position;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
       }
     `,
+    // Zenith gradient, a haze band hugging the horizon, the Arabian Sea below it, and a soft sun glow
     fragmentShader: `
       uniform vec3 uTopColor;
       uniform vec3 uHorizonColor;
-      uniform vec3 uBottomColor;
-      varying vec3 vWorldPos;
+      uniform vec3 uSeaColor;
+      uniform vec3 uSunColor;
+      uniform vec3 uSunDir;
+      uniform float uHaze;
+      varying vec3 vDir;
       void main() {
-        float h = normalize(vWorldPos).y;
-        vec3 col = h >= 0.0
-          ? mix(uHorizonColor, uTopColor, pow(clamp(h, 0.0, 1.0), 0.55))
-          : mix(uHorizonColor, uBottomColor, clamp(-h * 3.0, 0.0, 1.0));
+        vec3 d = normalize(vDir);
+        float up = max(d.y, 0.0);
+        vec3 col = mix(uHorizonColor, uTopColor, 1.0 - exp(-up / uHaze));
+        col = mix(col, uSeaColor, smoothstep(0.015, 0.16, -d.y));
+        float s = max(dot(d, uSunDir), 0.0);
+        col += uSunColor * (0.35 * pow(s, 6.0) + 0.9 * pow(s, 90.0));
         gl_FragColor = vec4(col, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
       }
     `,
   });
@@ -70,9 +91,10 @@ export function createLighting(scene) {
   const aartiEmissives = [];
   let mode = 'morning';
 
-  function registerAartiLight(light, baseIntensity) {
-    aartiLights.push({ light, baseIntensity, phase: Math.random() * Math.PI * 2 });
-    light.intensity = mode === 'evening' ? baseIntensity : baseIntensity * 0.12;
+  /** `dayFactor` scales the light in Morning Darshan; interiors without daylight want it higher. */
+  function registerAartiLight(light, baseIntensity, dayFactor = 0.12) {
+    aartiLights.push({ light, baseIntensity, dayFactor, phase: Math.random() * Math.PI * 2 });
+    light.intensity = mode === 'evening' ? baseIntensity : baseIntensity * dayFactor;
   }
 
   function registerAartiEmissive(material, nightIntensity = 1.6, dayIntensity = 0.25) {
@@ -83,45 +105,52 @@ export function createLighting(scene) {
   function setMode(nextMode) {
     mode = nextMode === 'evening' ? 'evening' : 'morning';
 
+    const sky = skyMat.uniforms;
     if (mode === 'morning') {
-      skyMat.uniforms.uTopColor.value.set('#3d7ec7');
-      skyMat.uniforms.uHorizonColor.value.set('#fae3bf');
-      skyMat.uniforms.uBottomColor.value.set('#cbb99d');
-      fog.color.set('#eddcc2');
-      fog.density = 0.0021;
+      // Warm coastal morning: pale blue zenith dissolving into a cream haze over the Arabian Sea
+      sky.uTopColor.value.set('#5d9bd0');
+      sky.uHorizonColor.value.set('#f6e3c6');
+      sky.uSeaColor.value.set('#a9b9b8');
+      sky.uSunColor.value.set('#ffcf8a').multiplyScalar(0.5);
+      sky.uHaze.value = 0.26;
+      fog.color.set('#ecdcc2');
+      fog.density = 0.0027;
 
-      hemi.color.set('#fff5e4');
-      hemi.groundColor.set('#647059');
-      hemi.intensity = 1.0;
+      hemi.color.set('#fff3df');
+      hemi.groundColor.set('#75725c');
+      hemi.intensity = 1.05;
 
-      sun.color.set('#ffe4b5');
-      sun.intensity = 2.15;
-      sun.position.set(90, 105, 65);
+      sun.color.set('#ffdca6');
+      sun.intensity = 2.3;
+      sun.position.set(90, 92, 70);
 
       fill.color.set('#a8cef0');
       fill.intensity = 0.45;
     } else {
-      // Evening Aarti: twilight Mumbai indigo sky with saffron-amber dusk horizon
-      skyMat.uniforms.uTopColor.value.set('#0e1630');
-      skyMat.uniforms.uHorizonColor.value.set('#7a3e38');
-      skyMat.uniforms.uBottomColor.value.set('#1f1926');
-      fog.color.set('#281f33');
-      fog.density = 0.0029;
+      // Evening Aarti: indigo dusk with the last saffron light low over the sea
+      sky.uTopColor.value.set('#141c3e');
+      sky.uHorizonColor.value.set('#a85a44');
+      sky.uSeaColor.value.set('#2b2436');
+      sky.uSunColor.value.set('#ff7a30').multiplyScalar(0.45);
+      sky.uHaze.value = 0.2;
+      fog.color.set('#3b2c3c');
+      fog.density = 0.0032;
 
       hemi.color.set('#7b89c4');
       hemi.groundColor.set('#2d201c');
-      hemi.intensity = 0.55;
+      hemi.intensity = 0.5;
 
       sun.color.set('#ff9955');
-      sun.intensity = 0.65;
+      sun.intensity = 0.55;
       sun.position.set(-100, 38, 55);
 
       fill.color.set('#4c5c99');
       fill.intensity = 0.35;
     }
+    sky.uSunDir.value.copy(sun.position).normalize();
 
     for (const item of aartiLights) {
-      item.light.intensity = mode === 'evening' ? item.baseIntensity : item.baseIntensity * 0.12;
+      item.light.intensity = mode === 'evening' ? item.baseIntensity : item.baseIntensity * item.dayFactor;
     }
     for (const item of aartiEmissives) {
       item.material.emissiveIntensity = mode === 'evening' ? item.nightIntensity : item.dayIntensity;
@@ -149,6 +178,7 @@ export function createLighting(scene) {
     },
     registerAartiLight,
     registerAartiEmissive,
+    addUplight,
     update,
   };
 }

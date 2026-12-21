@@ -1,7 +1,15 @@
 import * as THREE from 'three';
+import carvedMarbleReliefUrl from './assets/textures/carved-marble-relief.jpg';
+import heritageTemplePaintingUrl from './assets/textures/heritage-temple-painting.jpg';
+import marigoldGarlandStallUrl from './assets/textures/marigold-garland-stall.jpg';
+import mumbaiFacadeHeritageUrl from './assets/textures/mumbai-facade-heritage.jpg';
+import mumbaiShopfrontBaseUrl from './assets/textures/mumbai-shopfront-base.jpg';
+import peacockGuardianPanelUrl from './assets/textures/peacock-guardian-panel.jpg';
+import sanctumMuralUrl from './assets/textures/sanctum-mural.jpg';
+import shrineAltarBackdropUrl from './assets/textures/shrine-altar-backdrop.jpg';
 
 /**
- * Pure procedural Canvas PBR textures — no network, no image assets.
+ * Procedural Canvas PBR textures plus the eight Phase 3 art textures (bundled by Vite, no network).
  *
  * Every surface set is { map, bumpMap, roughnessMap, tile }. Height is packed in the red channel
  * and roughness in the green channel of ONE canvas (three.js samples bumpMap.r and roughnessMap.g),
@@ -341,37 +349,6 @@ export function createTextures() {
     o[4] = 0.26 + brush * 0.22 + (1 - n) * 0.08;
   });
 
-  // --- Outer apartment facades: 2 bays x 2 floors, near-white plaster tinted per building ---
-  const mumbaiFacade = makeSet(256, 6.4, 6.6, (u, v, o) => {
-    const fu = fract(u * 2);
-    const fv = fract(v * 2);
-    const n = N(u, v, 1);
-    const streak = N(u, v, 6, 1, 0.3);
-    let k = 238 * (0.95 + (n - 0.5) * 0.12) * (1 - smooth(0.55, 0.8, streak) * 0.12);
-    let r = k; let g = k * 0.985; let b = k * 0.96;
-    let h = 0.6;
-    let rough = 0.88;
-    const inX = Math.abs(fu - 0.5);
-    if (fv < 0.045) { r *= 0.8; g *= 0.8; b *= 0.8; h = 0.8; } // floor band
-    if (inX < 0.29 && fv > 0.26 && fv < 0.76) {
-      const frame = inX > 0.262 || fv < 0.285 || fv > 0.735 || Math.abs(inX) < 0.012;
-      if (frame) {
-        r *= 0.9; g *= 0.87; b *= 0.82; h = 0.7;
-      } else {
-        const id = hash2(Math.floor(u * 2) + (fu > 0.5 ? 5 : 0), Math.floor(v * 2));
-        const s = 0.8 + id * 0.5 + (fv - 0.5) * 0.4;
-        r = 74 * s; g = 88 * s; b = 100 * s; h = 0.25; rough = 0.35;
-      }
-    } else if (inX < 0.33 && fv >= 0.76 && fv < 0.81) {
-      r *= 1.03; g *= 1.02; h = 0.95; // chajja sunshade
-    } else if (inX < 0.33 && fv >= 0.68 && fv < 0.76) {
-      r *= 0.8; g *= 0.8; b *= 0.8;
-    }
-    o[0] = r; o[1] = g; o[2] = b; o[3] = h; o[4] = rough;
-  });
-  // ExtrudeGeometry side-wall V runs downward (1 - depth); flip so windows sit upright
-  for (const t of [mumbaiFacade.map, mumbaiFacade.bumpMap]) t.repeat.y *= -1;
-
   return {
     marble,
     creamStone,
@@ -385,12 +362,14 @@ export function createTextures() {
     basalt,
     roofTile,
     brass,
-    mumbaiFacade,
+    ...loadArtTextures(),
+    foliage: foliageTexture(),
+    glow: glowTexture(),
+    shrinePlaques: shrinePlaqueAtlas(),
     toran: { map: toranTexture() },
     omPlaque: { map: signTexture(768, 320, { bg: '#6d1220', fg: '#f3c14b', border: '#d9a02f', lines: [['ॐ नमः शिवाय', 0.5, 150]] }) },
     gatePlaque: { map: signTexture(512, 160, { bg: '#f3eee2', fg: '#8a1c14', border: '#8a1c14', lines: [['ॐ नमः शिवाय', 0.52, 84]] }) },
     liftSign: { map: signTexture(768, 288, { bg: '#123f7a', fg: '#ffffff', border: '#f4c430', family: 'Arial,Roboto,"Noto Sans","Noto Sans Devanagari","Nirmala UI",sans-serif', lines: [['₹1 LIFT', 0.36, 138], ['लिफ्ट', 0.76, 92]] }) },
-    pictures: { map: picturesTexture() },
     inlay: { map: inlayTexture() },
     environment: environmentTexture(),
   };
@@ -482,57 +461,110 @@ function signTexture(W, H, { bg, fg, border, lines, family = DEVANAGARI }) {
   return toTexture(c, { srgb: true });
 }
 
-/** 2x2 atlas of painted heritage views of the temple for the lift gallery. */
-function picturesTexture() {
-  const S = 512;
-  const c = makeCanvas(S, S);
-  const ctx = c.getContext('2d');
-  const scenes = [
-    ['#e8b46a', '#f6e2b4', '#8a4a2c', '#6d7a4a'],
-    ['#7fa8c9', '#e9e2cc', '#e9ddca', '#5b7a4d'],
-    ['#38335e', '#d9764a', '#2a1f2c', '#1d1a24'],
-    ['#b9a483', '#e6d8bb', '#6b5138', '#8c7452'],
-  ];
-  scenes.forEach(([top, low, stone, ground], i) => {
-    const h = S / 2;
-    ctx.save();
-    ctx.translate((i % 2) * h, Math.floor(i / 2) * h);
-    ctx.beginPath();
-    ctx.rect(0, 0, h, h);
-    ctx.clip();
-    const g = ctx.createLinearGradient(0, 0, 0, h);
-    g.addColorStop(0, top);
-    g.addColorStop(1, low);
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, h, h);
-    ctx.fillStyle = ground;
-    ctx.fillRect(0, h * 0.8, h, h * 0.2);
-    ctx.fillStyle = stone;
-    const cx = h * (0.42 + (i % 3) * 0.08);
-    const spire = (x, base, w, height) => {
-      ctx.beginPath();
-      ctx.moveTo(x - w, base);
-      ctx.quadraticCurveTo(x - w * 0.8, base - height * 0.65, x - w * 0.16, base - height);
-      ctx.lineTo(x + w * 0.16, base - height);
-      ctx.quadraticCurveTo(x + w * 0.8, base - height * 0.65, x + w, base);
-      ctx.fill();
-    };
-    spire(cx, h * 0.66, 38, 128);
-    spire(cx - 40, h * 0.66, 15, 58);
-    spire(cx + 40, h * 0.66, 15, 58);
-    ctx.fillRect(cx - 78, h * 0.62, 156, h * 0.2);
-    ctx.fillStyle = 'rgba(20,10,8,0.65)';
-    for (let k = 0; k < 5; k++) {
-      ctx.beginPath();
-      ctx.arc(cx - 60 + k * 30, h * 0.72, 9, Math.PI, 0);
-      ctx.rect(cx - 69 + k * 30, h * 0.72, 18, h * 0.1);
-      ctx.fill();
+/** The generated Phase 3 art pack. Tiling maps repeat; framed panels are sampled once, 0-1. */
+function loadArtTextures() {
+  const loader = new THREE.TextureLoader();
+  const load = (url, repeat = null) => {
+    const t = loader.load(url);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = ANISOTROPY;
+    if (repeat) {
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.repeat.set(repeat, repeat);
     }
-    ctx.fillStyle = '#e2621b';
-    ctx.fillRect(cx, h * 0.66 - 150, 20, 10);
-    ctx.fillRect(cx - 1, h * 0.66 - 150, 2, 24);
+    return t;
+  };
+  return {
+    carvedRelief: load(carvedMarbleReliefUrl, 1 / 1.5), // metre UVs, 1.5 m tile
+    heritageFacade: load(mumbaiFacadeHeritageUrl, 1), // UVs authored in tiles by buildings.js
+    shopfront: load(mumbaiShopfrontBaseUrl, 1),
+    heritagePainting: load(heritageTemplePaintingUrl),
+    marigoldStall: load(marigoldGarlandStallUrl),
+    peacockPanel: load(peacockGuardianPanelUrl),
+    sanctumMural: load(sanctumMuralUrl),
+    altarBackdrop: load(shrineAltarBackdropUrl),
+  };
+}
+
+/** Subsidiary shrines in atlas order (2 columns x 3 rows). */
+export const SHRINES = [
+  { id: 'lakshmi-narayan', hi: 'श्री लक्ष्मी नारायण', en: 'LAKSHMI NARAYAN' },
+  { id: 'kashi-vishwanath', hi: 'श्री काशी विश्वनाथ', en: 'KASHI VISHWANATH' },
+  { id: 'virat-swaroop', hi: 'श्री विराट स्वरूप', en: 'VIRAT SWAROOP' },
+  { id: 'hanuman', hi: 'श्री हनुमान', en: 'HANUMAN' },
+  { id: 'gayatri-mata', hi: 'श्री गायत्री माता', en: 'GAYATRI MATA' },
+  { id: 'datta', hi: 'श्री दत्त मंदिर', en: 'DATTA MANDIR' },
+];
+
+/** One 3:1 bilingual plaque per shrine, packed into a single texture. */
+function shrinePlaqueAtlas() {
+  const W = 1024;
+  const H = 340;
+  const c = makeCanvas(W * 2, H * 3);
+  const ctx = c.getContext('2d');
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  SHRINES.forEach(({ hi, en }, i) => {
+    ctx.save();
+    ctx.translate((i % 2) * W, Math.floor(i / 2) * H);
+    ctx.fillStyle = '#6d1220';
+    ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = '#e0aa3a';
+    ctx.lineWidth = 12;
+    ctx.strokeRect(18, 18, W - 36, H - 36);
+    ctx.lineWidth = 3;
+    ctx.strokeRect(34, 34, W - 68, H - 68);
+    const fit = (text, y, max, family, color) => {
+      let size = max;
+      do ctx.font = `800 ${(size -= 4)}px ${family}`; while (ctx.measureText(text).width > W * 0.86);
+      ctx.fillStyle = color;
+      ctx.fillText(text, W / 2, y);
+    };
+    fit(hi, H * 0.4, 148, DEVANAGARI, '#ffd36a');
+    fit(en, H * 0.76, 84, 'Georgia,"Noto Serif","Times New Roman",serif', '#fff3d6');
     ctx.restore();
   });
+  return toTexture(c, { srgb: true });
+}
+
+/** Alpha-cut spray of leaves; tinted per tree species through vertex colours. */
+function foliageTexture() {
+  const S = 256;
+  const c = makeCanvas(S, S);
+  const ctx = c.getContext('2d');
+  const rnd = mulberry32(33);
+  ctx.fillStyle = 'rgba(150,150,150,0.004)'; // keeps mipmapped edges from going black
+  ctx.fillRect(0, 0, S, S);
+  for (let i = 0; i < 150; i++) {
+    const a = rnd() * Math.PI * 2;
+    const r = Math.sqrt(rnd()) * S * 0.38;
+    const shade = 120 + Math.floor((i / 150) * 105 + rnd() * 30);
+    ctx.save();
+    ctx.translate(S / 2 + Math.cos(a) * r, S / 2 + Math.sin(a) * r);
+    ctx.rotate(a + (rnd() - 0.5) * 1.6);
+    ctx.fillStyle = `rgb(${shade},${shade},${shade})`;
+    ctx.beginPath();
+    ctx.moveTo(-15, 0);
+    ctx.quadraticCurveTo(0, -11, 21, 0);
+    ctx.quadraticCurveTo(0, 11, -15, 0);
+    ctx.fill();
+    ctx.restore();
+  }
+  return toTexture(c, { srgb: true });
+}
+
+/** Soft radial halo for lamp glow points. */
+function glowTexture() {
+  const S = 64;
+  const c = makeCanvas(S, S);
+  const ctx = c.getContext('2d');
+  const g = ctx.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
+  g.addColorStop(0, 'rgba(255,255,255,1)');
+  g.addColorStop(0.18, 'rgba(255,255,255,0.5)');
+  g.addColorStop(0.5, 'rgba(255,255,255,0.13)');
+  g.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, S, S);
   return toTexture(c, { srgb: true });
 }
 
