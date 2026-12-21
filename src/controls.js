@@ -21,6 +21,10 @@ export function createControls(camera, domElement, terrain, presets, callbacks) 
   // Smooth preset transition state
   let anim = null;
 
+  // While held (riding the lift) movement is suspended but the visitor can still look around
+  let held = false;
+  let lastLook = -Infinity;
+
   function applyEuler() {
     camera.rotation.order = 'YXZ';
     camera.rotation.y = yaw;
@@ -79,7 +83,27 @@ export function createControls(camera, domElement, terrain, presets, callbacks) 
   }
 
   function toggleMode() {
+    if (held) return;
     setMode(mode === 'walk' ? 'fly' : 'walk');
+  }
+
+  function hold() {
+    anim = null;
+    setMode('walk');
+    held = true;
+  }
+
+  function release() {
+    held = false;
+  }
+
+  /** Eases the view towards a heading, yielding to any manual look within the last 1.5 s. */
+  function turnTowards(targetYaw, targetPitch, dt, rate = 3.2) {
+    if (performance.now() - lastLook < 1500) return;
+    const k = 1 - Math.exp(-dt * rate);
+    yaw += Math.atan2(Math.sin(targetYaw - yaw), Math.cos(targetYaw - yaw)) * k;
+    pitch += (targetPitch - pitch) * k;
+    applyEuler();
   }
 
   // --- Mouse Drag & Pointer Lock Look ---
@@ -102,6 +126,7 @@ export function createControls(camera, domElement, terrain, presets, callbacks) 
   window.addEventListener('pointermove', (e) => {
     if (document.pointerLockElement === domElement) {
       anim = null;
+      lastLook = performance.now();
       yaw -= e.movementX * 0.0022;
       pitch = Math.max(-1.45, Math.min(1.45, pitch - e.movementY * 0.0022));
       applyEuler();
@@ -112,14 +137,16 @@ export function createControls(camera, domElement, terrain, presets, callbacks) 
     const dy = e.clientY - lastY;
     lastX = e.clientX;
     lastY = e.clientY;
+    lastLook = performance.now();
     yaw -= dx * 0.004;
     pitch = Math.max(-1.45, Math.min(1.45, pitch - dy * 0.004));
     applyEuler();
   });
 
-  domElement.addEventListener('dblclick', () => {
+  domElement.addEventListener('dblclick', (e) => {
+    if (callbacks.isInteractive?.(e)) return; // two quick taps on a bell are just two strikes
     if (document.pointerLockElement !== domElement && domElement.requestPointerLock) {
-      domElement.requestPointerLock();
+      domElement.requestPointerLock()?.catch?.(() => {});
     }
   });
 
@@ -146,6 +173,7 @@ export function createControls(camera, domElement, terrain, presets, callbacks) 
         const dy = t.clientY - touchLastY;
         touchLastX = t.clientX;
         touchLastY = t.clientY;
+        lastLook = performance.now();
         yaw -= dx * 0.005;
         pitch = Math.max(-1.45, Math.min(1.45, pitch - dy * 0.005));
         applyEuler();
@@ -153,11 +181,13 @@ export function createControls(camera, domElement, terrain, presets, callbacks) 
     }
   }, { passive: true });
 
-  domElement.addEventListener('touchend', (e) => {
+  const endLook = (e) => {
     for (const t of e.changedTouches) {
       if (t.identifier === lookTouchId) lookTouchId = null;
     }
-  });
+  };
+  domElement.addEventListener('touchend', endLook);
+  domElement.addEventListener('touchcancel', endLook);
 
   // Virtual Joystick wiring
   const joyZone = document.getElementById('joystick-zone');
@@ -211,7 +241,9 @@ export function createControls(camera, domElement, terrain, presets, callbacks) 
   // --- Keyboard ---
   window.addEventListener('keydown', (e) => {
     const code = e.code;
+    if (e.ctrlKey || e.metaKey || e.altKey) return; // leave browser shortcuts alone
     keys.add(code);
+    if (e.repeat) return;
     if (code === 'KeyF') toggleMode();
     else if (code === 'KeyL') callbacks.onToggleLight?.();
     else if (code === 'KeyR') goToPreset('1');
@@ -226,11 +258,15 @@ export function createControls(camera, domElement, terrain, presets, callbacks) 
     keys.delete(e.code);
   });
 
+  window.addEventListener('blur', () => keys.clear());
+
   const forward = new THREE.Vector3();
   const right = new THREE.Vector3();
   const move = new THREE.Vector3();
 
   function update(dt) {
+    if (held) return;
+
     // Handle smooth preset flight
     if (anim) {
       anim.t = Math.min(1, anim.t + dt / anim.duration);
@@ -305,5 +341,9 @@ export function createControls(camera, domElement, terrain, presets, callbacks) 
     goToPreset,
     lookAtPoint,
     getYaw: () => yaw,
+    hold,
+    release,
+    isHeld: () => held,
+    turnTowards,
   };
 }

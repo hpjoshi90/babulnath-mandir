@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><text y='26' font-size='26'>🛕</text></svg>" />
-    <title>Shree Babulnath Mandir — 3D WebGL World (Phase 3)</title>
+    <title>Shree Babulnath Mandir — 3D WebGL World (Phase 4)</title>
   </head>
   <body>
     <div id="app">
@@ -27,8 +27,19 @@
         </div>
       </header>
 
+      <!-- Heritage plaque markers (projected from the 3D world) and their card -->
+      <div id="plaque-layer" class="plaque-layer"></div>
+      <section id="plaque-card" class="plaque-card" role="dialog" aria-labelledby="plaque-title" hidden></section>
+
+      <!-- ₹1 Lift: offered near either landing, then a status line during the ride -->
+      <button id="lift-prompt" class="lift-prompt" type="button" hidden>
+        <span class="btn-icon" aria-hidden="true">🛗</span>
+        <span id="lift-prompt-text">Ride ₹1 Lift Up [E]</span>
+      </button>
+      <div id="lift-status" class="lift-status" role="status" hidden></div>
+
       <!-- Bottom Control Bar -->
-      <footer class="hud-bottom">
+      <footer class="hud-bottom" id="hud-bottom">
         <div class="hud-group">
           <button id="btn-mode" class="hud-btn active" title="Toggle Walk / Fly (F)">
             <span class="btn-icon">🚶</span>
@@ -36,17 +47,29 @@
           </button>
           <button id="btn-light" class="hud-btn" title="Toggle Lighting (L)">
             <span class="btn-icon" id="light-icon">☀️</span>
-            <span id="light-text">Morning Darshan</span>
+            <span id="light-text">Morning<span class="wide"> Darshan</span></span>
+          </button>
+          <button id="btn-sound" class="hud-btn active" title="Sound / Mute (M)" aria-pressed="true">
+            <span class="btn-icon" id="sound-icon">🔊</span>
+            <span id="sound-text">Sound</span>
+          </button>
+          <button id="btn-ambient" class="hud-btn" title="Ambient Temple Soundscape (N)" aria-pressed="false">
+            <span class="btn-icon">🎐</span>
+            <span>Ambience</span>
+          </button>
+          <button id="btn-plaques" class="hud-btn" title="Heritage Plaques (H)" aria-pressed="false">
+            <span class="btn-icon">📜</span>
+            <span>Plaques</span>
           </button>
         </div>
 
         <div class="hud-group presets">
-          <button class="hud-btn preset-btn active" data-preset="1" title="Road Entrance (1)">1 Entrance</button>
-          <button class="hud-btn preset-btn" data-preset="2" title="Temple Courtyard (2)">2 Courtyard</button>
-          <button class="hud-btn preset-btn" data-preset="3" title="Aerial Overview (3)">3 Aerial</button>
-          <button class="hud-btn preset-btn" data-preset="4" title="Sanctum &amp; Sabhamandap Close-Up (4)">4 Sanctum</button>
-          <button class="hud-btn preset-btn" data-preset="5" title="Gudh Mandap Inner Hall (5)">5 Inner Hall</button>
-          <button id="btn-reset" class="hud-btn icon-only" title="Reset View (R)">↺</button>
+          <button class="hud-btn preset-btn active" data-preset="1" title="Road Entrance (1)"><span class="num">1</span> <span>Entrance</span></button>
+          <button class="hud-btn preset-btn" data-preset="2" title="Temple Courtyard (2)"><span class="num">2</span> <span>Courtyard</span></button>
+          <button class="hud-btn preset-btn" data-preset="3" title="Aerial Overview (3)"><span class="num">3</span> <span>Aerial</span></button>
+          <button class="hud-btn preset-btn" data-preset="4" title="Sanctum &amp; Sabhamandap Close-Up (4)"><span class="num">4</span> <span>Sanctum</span></button>
+          <button class="hud-btn preset-btn" data-preset="5" title="Gudh Mandap Inner Hall (5)"><span class="num">5</span> <span>Inner Hall</span></button>
+          <button id="btn-reset" class="hud-btn icon-only" title="Reset View (R)" aria-label="Reset view">↺</button>
         </div>
       </footer>
 
@@ -54,6 +77,11 @@
       <div class="hud-hint" id="hud-hint">
         <span><b>WASD</b> Move</span>
         <span><b>Drag</b> Look</span>
+        <span><b>Click</b> Bells &amp; diyas</span>
+        <span><b>E</b> Lift</span>
+        <span><b>H</b> Plaques</span>
+        <span><b>M</b> Sound</span>
+        <span><b>N</b> Ambience</span>
         <span><b>F</b> Walk/Fly</span>
         <span><b>L</b> Lighting</span>
         <span><b>1–5</b> Views</span>

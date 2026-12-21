@@ -4,9 +4,10 @@ const CARDINALS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 
 /**
  * Wires the minimal heritage HUD: compass heading, live zone + ASL elevation,
- * Walk/Fly button, Morning Darshan / Evening Aarti toggle, and 1-5 preset buttons.
+ * Walk/Fly button, Morning Darshan / Evening Aarti toggle, 1-5 preset buttons, sound and plaque
+ * switches, and the ₹1 lift prompt.
  */
-export function createUI({ controls, lighting }) {
+export function createUI({ controls, lighting, audio, plaques, lift, liftSite }) {
   const zoneEl = document.getElementById('zone-label');
   const elevEl = document.getElementById('elev-label');
   const compassArrow = document.getElementById('compass-arrow');
@@ -30,7 +31,10 @@ export function createUI({ controls, lighting }) {
   function syncLight(lightMode) {
     const isEvening = lightMode === 'evening';
     lightIcon.textContent = isEvening ? '🪔' : '☀️';
-    lightText.textContent = isEvening ? 'Evening Aarti' : 'Morning Darshan';
+    const wide = document.createElement('span'); // second word is dropped on narrow screens
+    wide.className = 'wide';
+    wide.textContent = isEvening ? ' Aarti' : ' Darshan';
+    lightText.replaceChildren(isEvening ? 'Evening' : 'Morning', wide);
     btnLight.classList.toggle('active', isEvening);
   }
 
@@ -59,7 +63,94 @@ export function createUI({ controls, lighting }) {
     });
   }
 
+  // --- Sound, ambience, plaques ---
+  const btnSound = document.getElementById('btn-sound');
+  const btnAmbient = document.getElementById('btn-ambient');
+  const btnPlaques = document.getElementById('btn-plaques');
+  const setPressed = (btn, on) => {
+    btn.classList.toggle('active', on);
+    btn.setAttribute('aria-pressed', String(on));
+  };
+
+  function syncAudio({ enabled, ambient }) {
+    setPressed(btnSound, enabled);
+    setPressed(btnAmbient, ambient && enabled);
+    document.getElementById('sound-icon').textContent = enabled ? '🔊' : '🔇';
+    document.getElementById('sound-text').textContent = enabled ? 'Sound' : 'Muted';
+  }
+
+  const syncPlaques = (on) => setPressed(btnPlaques, on);
+
+  btnSound.addEventListener('click', () => audio.toggle());
+  btnAmbient.addEventListener('click', () => toggleAmbient());
+  btnPlaques.addEventListener('click', () => plaques.toggle());
+
+  /** While muted the ambience button shows as off, so pressing it always means "let me hear it". */
+  function toggleAmbient() {
+    const { enabled, ambient } = audio.getState();
+    return audio.toggleAmbient(!(enabled && ambient));
+  }
+
+  // --- ₹1 lift prompt ---
+  const prompt = document.getElementById('lift-prompt');
+  const promptText = document.getElementById('lift-prompt-text');
+  const status = document.getElementById('lift-status');
+  let shownLift = '';
+  prompt.addEventListener('click', () => lift.trigger());
+
+  const STATUS = {
+    calling: () => 'Calling the lift…',
+    opening: () => 'Opening the grille…',
+    boarding: () => 'Stepping in…',
+    closing: () => 'Closing the grille…',
+    riding: (up) => (up ? 'Riding up to the courtyard gallery…' : 'Riding down to Babulnath Road…'),
+    arriving: (up) => (up ? 'Courtyard gallery' : 'Babulnath Road'),
+    alighting: (up) => (up ? 'Courtyard gallery' : 'Babulnath Road'),
+  };
+
+  function syncLift() {
+    const s = lift.getState();
+    const key = s.riding ? `${s.phase}:${s.direction}` : s.canRide ? `prompt:${s.direction}` : '';
+    if (key === shownLift) return;
+    shownLift = key;
+    prompt.hidden = !s.canRide;
+    status.hidden = !s.riding;
+    if (s.canRide) promptText.textContent = s.direction === 'up' ? 'Ride ₹1 Lift Up [E]' : 'Ride ₹1 Lift Down [E]';
+    if (s.riding) status.textContent = STATUS[s.phase](s.direction === 'up');
+  }
+
+  // --- Hotkeys for the above ---
+  window.addEventListener('keydown', (e) => {
+    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.code === 'KeyE') { if (lift.getState().canRide) lift.trigger(); }
+    else if (e.code === 'KeyH') plaques.toggle();
+    else if (e.code === 'KeyM') audio.toggle();
+    else if (e.code === 'KeyN') toggleAmbient();
+    else if (e.code === 'Escape') plaques.close();
+  });
+
+  // A clicked button must not keep focus, or Space (fly up) would press it again
+  document.getElementById('app').addEventListener('click', (e) => {
+    if (e.detail > 0) e.target.closest?.('button')?.blur();
+  });
+
+  // Publish the bottom bar's real height so the joystick, prompt and hint always sit clear of it
+  const bar = document.getElementById('hud-bottom');
+  const top = document.querySelector('.hud-top');
+  const measure = () => {
+    document.documentElement.style.setProperty('--hud-bottom-h', `${bar.offsetHeight}px`);
+    document.documentElement.style.setProperty('--hud-top-h', `${top.offsetHeight}px`);
+  };
+  measure();
+  if (window.ResizeObserver) {
+    const ro = new ResizeObserver(measure);
+    ro.observe(bar);
+    ro.observe(top);
+  } else window.addEventListener('resize', measure);
+
   function getZoneLabel(pos) {
+    const ride = lift.getState();
+    if (ride.riding && ride.phase !== 'calling') return `₹1 Lift — ${ride.direction === 'up' ? 'Up to Courtyard Gallery' : 'Down to Babulnath Road'}`;
     if (pos.y > 55) return 'Aerial — Malabar Hill & Babulnath';
     // The four interior stages, South to North along the temple axis
     if (pos.x > -4.4 && pos.x < 8.4 && pos.z > -61 && pos.z < -34.6 && pos.y < 45) {
@@ -71,6 +162,9 @@ export function createUI({ controls, lighting }) {
     if (pos.x > -20 && pos.x < 24 && pos.z > -68 && pos.z < -19) {
       return 'Temple Courtyard & Sabhamandap';
     }
+    const { x, zS, zN, upper, shed } = liftSite;
+    if (pos.y > upper.y + 0.6 && pos.x > upper.x0 - 0.6 && pos.x < x + 2.6 && pos.z >= -19 && pos.z <= zN) return '₹1 Lift Gallery';
+    if (pos.y < shed.y + 4 && pos.x > shed.x0 && pos.x < shed.x1 && pos.z > zS && pos.z < shed.z1) return '₹1 Lift — Babulnath Road Booth';
     if (pos.x > -14 && pos.x < 14 && pos.z >= -19 && pos.z <= 52) {
       return '108-Step Grand Approach & Flower Bazaar';
     }
@@ -85,14 +179,19 @@ export function createUI({ controls, lighting }) {
     compassText.textContent = `${card} ${String(Math.round(deg)).padStart(3, '0')}°`;
     compassArrow.style.transform = `rotate(${deg}deg)`;
 
+    syncLift();
     zoneEl.textContent = getZoneLabel(camera.position);
     const asl = Math.round(camera.position.y + BASE_ELEV_M);
     elevEl.textContent = `${asl} m ASL`;
   }
 
   syncLight(lighting.getMode());
+  syncAudio(audio.getState());
 
   return {
+    syncAudio,
+    syncPlaques,
+    toggleAmbient,
     syncMode,
     syncLight,
     syncPreset,

@@ -5,6 +5,10 @@
   --text-muted: #d6c5a9;
   --accent: #f2a93b;
   --accent-bg: rgba(242, 169, 59, 0.22);
+  --tap: 44px;
+  /* Measured by ui.js */
+  --hud-bottom-h: 58px;
+  --hud-top-h: 58px;
 }
 
 * {
@@ -89,6 +93,11 @@ html, body, #app {
   font-variant-numeric: tabular-nums;
 }
 
+#compass-text,
+#elev-label {
+  white-space: nowrap;
+}
+
 .compass-arrow {
   display: inline-block;
   color: var(--accent);
@@ -130,6 +139,9 @@ html, body, #app {
   color: var(--text-main);
   font-size: 12.5px;
   font-weight: 600;
+  min-width: var(--tap);
+  min-height: var(--tap);
+  justify-content: center;
   padding: 7px 11px;
   border-radius: 8px;
   cursor: pointer;
@@ -157,7 +169,7 @@ html, body, #app {
 
 .hud-hint {
   position: fixed;
-  bottom: 70px;
+  bottom: calc(var(--hud-bottom-h) + 26px);
   left: 50%;
   transform: translateX(-50%);
   background: rgba(16, 14, 12, 0.58);
@@ -182,7 +194,7 @@ html, body, #app {
   display: none;
   position: fixed;
   left: 20px;
-  bottom: 84px;
+  bottom: calc(var(--hud-bottom-h) + 28px);
   width: 116px;
   height: 116px;
   z-index: 12;
@@ -211,21 +223,337 @@ html, body, #app {
   pointer-events: none;
 }
 
-@media (pointer: coarse), (max-width: 768px) {
+/* --- ₹1 lift prompt and ride status --- */
+[hidden] {
+  display: none !important;
+}
+
+.lift-prompt,
+.lift-status {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--hud-bottom-h) + 68px);
+  transform: translateX(-50%);
+  z-index: 11;
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 10px 22px;
+  border-radius: 14px;
+  white-space: nowrap;
+}
+
+.lift-prompt {
+  appearance: none;
+  min-width: var(--tap);
+  border: 1px solid #ffd88f;
+  background: linear-gradient(#f7bd5c, #e2932a);
+  color: #2a1604;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.42);
+}
+
+.lift-prompt:hover {
+  filter: brightness(1.07);
+}
+
+.lift-status {
+  background: var(--bg-glass);
+  border: 1px solid var(--border-glass);
+  color: #ffe3b0;
+  font-size: 14px;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.hud-btn:focus-visible,
+.lift-prompt:focus-visible,
+.plaque-marker:focus-visible,
+.plaque-close:focus-visible {
+  outline: 2px solid #ffe3b0;
+  outline-offset: 2px;
+}
+
+/* --- Heritage plaques --- */
+.plaque-layer {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 5;
+  display: none;
+}
+
+.plaque-layer.on {
+  display: block;
+}
+
+.plaque-marker {
+  appearance: none;
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: var(--tap);
+  min-width: var(--tap);
+  display: flex;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-main);
+  font: inherit;
+  cursor: pointer;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.2s ease, visibility 0s 0.2s;
+  will-change: transform;
+}
+
+.plaque-marker.shown {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition: opacity 0.2s ease;
+}
+
+.plaque-pin {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  margin: 0 6px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  font-size: 15px;
+  line-height: 1;
+  background: rgba(24, 17, 11, 0.82);
+  border: 1.5px solid var(--accent);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.4);
+}
+
+.plaque-label {
+  margin-left: -2px;
+  padding: 4px 9px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  background: rgba(24, 17, 11, 0.72);
+}
+
+.plaque-marker.compact {
+  width: var(--tap);
+}
+
+.plaque-marker.compact .plaque-label {
+  display: none;
+}
+
+.plaque-marker:hover .plaque-pin,
+.plaque-marker.current .plaque-pin {
+  background: #a8641a;
+  border-color: #ffe3b0;
+}
+
+.plaque-card {
+  position: fixed;
+  z-index: 20;
+  top: calc(var(--hud-top-h) + 28px);
+  right: 14px;
+  width: 360px;
+  max-width: calc(100vw - 28px);
+  max-height: calc(100vh - var(--hud-top-h) - var(--hud-bottom-h) - 60px);
+  display: flex;
+  flex-direction: column;
+  background: rgba(24, 17, 12, 0.92);
+  border: 1px solid rgba(245, 208, 138, 0.4);
+  border-radius: 14px;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.5);
+}
+
+.plaque-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 14px 8px 8px 18px;
+}
+
+.plaque-year {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.plaque-title {
+  margin-top: 3px;
+  font-family: Georgia, "Noto Serif", serif;
+  font-size: 20px;
+  line-height: 1.2;
+  color: #ffe3b0;
+}
+
+.plaque-close {
+  appearance: none;
+  flex: none;
+  width: var(--tap);
+  height: var(--tap);
+  margin-top: -6px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 17px;
+  cursor: pointer;
+}
+
+.plaque-close:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+}
+
+.plaque-body {
+  overflow-y: auto;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+  padding: 2px 18px 16px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.plaque-body p + p {
+  margin-top: 9px;
+}
+
+.plaque-list {
+  margin-top: 10px;
+  list-style-position: inside;
+}
+
+ul.plaque-list {
+  list-style: none;
+}
+
+.plaque-list li {
+  padding: 6px 8px;
+  border-radius: 8px;
+}
+
+.plaque-list li.here {
+  background: var(--accent-bg);
+}
+
+.plaque-list b {
+  color: #ffe3b0;
+}
+
+.plaque-hi {
+  margin-left: 7px;
+  color: var(--accent);
+  font-size: 13px;
+}
+
+.plaque-note {
+  display: block;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+/* Not enough room for one row of labelled buttons: icon over a small label, everything still visible */
+@media (pointer: coarse), (max-width: 1180px) {
+  .hud-btn {
+    flex-direction: column;
+    gap: 1px;
+    padding: 4px 5px;
+    font-size: 10.5px;
+  }
+  .hud-btn .wide {
+    display: none;
+  }
+  .hud-btn .btn-icon,
+  .hud-btn .num {
+    font-size: 15px;
+    line-height: 19px;
+  }
+  .hud-btn.icon-only {
+    font-size: 17px;
+    padding: 4px;
+  }
+  .hud-group {
+    gap: 4px;
+    padding: 5px;
+  }
+}
+
+@media (pointer: coarse), (max-width: 1080px) {
   .hud-hint {
     display: none;
   }
+}
+
+@media (pointer: coarse), (max-width: 768px) {
   .joystick-zone {
     display: block;
   }
   .hud-bottom {
     justify-content: center;
+    gap: 8px;
+    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
   }
   .brand-title {
     font-size: 13.5px;
   }
+  /* The prompt sits beside the joystick, under the right thumb */
+  .lift-prompt,
+  .lift-status {
+    left: auto;
+    right: 14px;
+    max-width: calc(100vw - 164px);
+    bottom: calc(var(--hud-bottom-h) + 58px);
+    transform: none;
+    padding: 10px 14px;
+    font-size: 14.5px;
+    white-space: normal;
+    text-align: center;
+  }
+  .lift-status {
+    font-size: 13px;
+  }
+  /* The card fills the space between the top bar and the joystick */
+  .plaque-card {
+    left: 14px;
+    width: auto;
+    max-height: calc(100vh - var(--hud-top-h) - var(--hud-bottom-h) - 190px);
+  }
+}
+
+@media (max-width: 480px) {
+  .hud-group {
+    width: 100%;
+    max-width: 420px;
+    overflow-x: auto;
+    touch-action: pan-x;
+    scrollbar-width: none;
+  }
   .hud-btn {
-    padding: 6px 9px;
-    font-size: 11.5px;
+    flex: 1 0 auto;
+  }
+}
+
+/* Phones held sideways: the card takes the right half, beside the joystick */
+@media (max-height: 520px) and (min-width: 560px) {
+  .plaque-card {
+    left: auto;
+    width: calc(100vw - 180px);
+    max-width: 440px;
+    max-height: calc(100vh - var(--hud-top-h) - var(--hud-bottom-h) - 48px);
+  }
+  .plaque-open .lift-prompt {
+    display: none;
   }
 }

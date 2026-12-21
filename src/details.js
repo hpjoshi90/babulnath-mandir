@@ -427,10 +427,17 @@ export function foliage(parent, mat, [cx, cy, cz], [rx, ry, rz], count, size, he
   add(parent, g, mat, 0, 0, 0, { cast });
 }
 
-/** Small clay/brass diya bowl with teardrop flame. */
+/** Teardrop flame, base at the origin. */
+export const flameGeometry = (s = 1) => lathe([[0, 0], [0.035 * s, 0.04 * s], [0.03 * s, 0.09 * s], [0, 0.18 * s]], 6);
+
+/** Small clay/brass diya bowl with teardrop flame, marked so interactives.js can flare it when tapped. */
 export function diya(parent, x, y, z, mats, s = 1, flameMat = mats.flame) {
   add(parent, lathe([[0.03 * s, 0], [0.1 * s, 0.03 * s], [0.12 * s, 0.07 * s], [0.09 * s, 0.07 * s]], 8), mats.brass, x, y, z, { cast: false });
-  add(parent, lathe([[0, 0], [0.035 * s, 0.04 * s], [0.03 * s, 0.09 * s], [0, 0.18 * s]], 6), flameMat, x, y + 0.06 * s, z, { cast: false });
+  add(parent, flameGeometry(s), flameMat, x, y + 0.06 * s, z, { cast: false });
+  const mark = new THREE.Object3D();
+  mark.position.set(x, y + 0.06 * s, z);
+  mark.userData.diya = s;
+  parent.add(mark);
 }
 
 // =============================================================================================
@@ -906,7 +913,7 @@ function chain(parent, mats, a, b) {
   const g = groupAt(a.x, a.y, a.z);
   g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
   for (let i = 0; i < n; i++) {
-    add(g, new THREE.TorusGeometry(0.04, 0.011, 4, 8), mats.brass, 0, ((i + 0.5) / n) * len, 0, { ry: (i % 2) * Math.PI / 2, s: [0.7, 1.55, 1], cast: false });
+    add(g, new THREE.TorusGeometry(0.04, 0.011, 3, 8), mats.brass, 0, ((i + 0.5) / n) * len, 0, { ry: (i % 2) * Math.PI / 2, s: [0.7, 1.55, 1], cast: false });
   }
   parent.add(g);
 }
@@ -926,7 +933,7 @@ export function trishul(parent, mats, x, y, z, h) {
 }
 
 // =============================================================================================
-// 4. Hanging bell — { x, y, z } is the suspension point
+// 4. Hanging bell — { x, y, z } is the suspension point. interactives.js instances one of these per ghanta
 // =============================================================================================
 export function buildHangingBell({ x, y, z, mats }) {
   const g = groupAt(x, y, z, 'Ghanta');

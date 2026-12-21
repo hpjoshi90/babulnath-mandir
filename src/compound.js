@@ -139,44 +139,56 @@ export function buildGateShrine({ x, y, z, mats }) {
 // 2. ₹1 lift: street booth + queue shed, shaft tower, upper gallery corridor
 // =============================================================================================
 
-/** Collapsible scissor grille in the XY plane, origin bottom-centre. */
-function scissorGrille(parent, mats, x, y, z, w, h, ry = 0) {
-  const g = groupAt(x, y, z);
-  g.rotation.y = ry;
-  const n = Math.round(w / 0.15);
-  const cell = w / n;
-  const rows = 6;
-  const rh = h / rows;
-  const len = Math.hypot(cell, rh);
-  const a = Math.atan2(cell, rh);
-  for (let i = 0; i <= n; i++) add(g, box(0.034, h, 0.03), mats.bronze, -w / 2 + i * cell, h / 2, 0, { cast: false });
-  for (let i = 0; i < n; i++) {
-    for (let r = 0; r < rows; r++) {
-      add(g, box(0.026, len, 0.014), mats.bronze, -w / 2 + (i + 0.5) * cell, (r + 0.5) * rh, (i + r) % 2 ? 0.02 : -0.02, { rz: (i + r) % 2 ? a : -a, cast: false });
-    }
-  }
-  for (const py of [0.03, h - 0.03]) add(g, box(w, 0.06, 0.07), mats.bronze, 0, py, 0, { cast: false });
-  add(g, box(0.05, 0.4, 0.06), mats.brass, w / 2 - 0.12, h * 0.45, 0.04, { cast: false });
-  parent.add(g);
-}
-
-/** Lift landing: granite-clad reveal, dark car behind, scissor grille in front. Faces local +Z. */
+/** Lift landing: granite-clad reveal round an open doorway (lift.js hangs the moving grille). Faces local +Z. */
 function liftDoor(parent, mats, x, y, z, ry) {
   const g = groupAt(x, y, z);
   g.rotation.y = ry;
-  const W = 1.7;
-  const H = 2.3;
-  add(g, box(W, H, 0.04), mats.liftCar, 0, H / 2, 0.02, { cast: false });
-  add(g, box(1.1, 0.05, 0.05), mats.lamp, 0, H - 0.12, 0.05, { cast: false });
+  const W = LIFT_DOOR.w;
+  const H = LIFT_DOOR.h;
   for (const s of [-1, 1]) add(g, box(0.24, H + 0.24, 0.22), mats.granite, s * (W / 2 + 0.12), (H + 0.24) / 2, 0.08, { cast: false });
   add(g, box(W, 0.24, 0.22), mats.granite, 0, H + 0.12, 0.08, { cast: false });
-  scissorGrille(g, mats, 0, 0, 0.13, W, H);
   parent.add(g);
+}
+
+const LIFT_DOOR = { w: 1.7, h: 2.3 };
+
+/**
+ * Wall in the XY plane at depth z with rectangular holes [x0, x1, y0, y1]. Tile UVs run from the
+ * wall's own corner, so the cladding stays continuous across the pieces.
+ */
+function piercedWall(parent, mat, x0, x1, y0, y1, z, t, holes) {
+  const cuts = [...new Set([y0, y1, ...holes.flatMap((h) => [h[2], h[3]])])].filter((y) => y >= y0 && y <= y1).sort((a, b) => a - b);
+  for (let i = 0; i < cuts.length - 1; i++) {
+    const [ya, yb] = [cuts[i], cuts[i + 1]];
+    let xa = x0;
+    const open = holes.filter((h) => h[2] <= ya && h[3] >= yb).sort((a, b) => a[0] - b[0]);
+    for (const [ha, hb] of [...open, [x1, x1]]) {
+      if (ha - xa > 0.001) {
+        const geo = box(ha - xa, yb - ya, t);
+        const uv = geo.attributes.uv;
+        for (let k = 16; k < 24; k++) uv.setXY(k, uv.getX(k) + (k < 20 ? xa - x0 : x1 - ha), uv.getY(k) + ya - y0);
+        add(parent, geo, mat, (xa + ha) / 2, (ya + yb) / 2, z);
+      }
+      xa = hb;
+    }
+  }
+}
+
+/** Hollow rectangular band (outer size w x d) round (x, z); `gap` = [x0, x1] left open on the South side. */
+function hollowBand(parent, mat, x, y, z, w, h, d, t, gap = null, cast = true) {
+  for (const s of [-1, 1]) add(parent, box(t, h, d), mat, x + s * (w - t) / 2, y, z, { cast });
+  const x0 = x - w / 2 + t;
+  const x1 = x + w / 2 - t;
+  add(parent, box(x1 - x0, h, t), mat, x, y, z - (d - t) / 2, { cast });
+  for (const [a, b] of gap ? [[x0, gap[0]], [gap[1], x1]] : [[x0, x1]]) {
+    add(parent, box(b - a, h, t), mat, (a + b) / 2, y, z + (d - t) / 2, { cast });
+  }
 }
 
 /**
  * x / zS / zN: tower centre line, street face and rear face. The gallery runs north from the rear face
- * to `bridge.zEnd` between bridge.x0 and bridge.x1 at courtyard level.
+ * to `bridge.zEnd` between bridge.x0 and bridge.x1 at courtyard level. The shaft is hollow, with a real
+ * doorway at each landing; `g.userData.lift` hands their openings to lift.js, which runs the car.
  */
 export function buildLiftComplex({ x, zS, zN, baseY, courtY, bridge, getTerrainHeight, mats, lighting }) {
   const g = groupAt(0, 0, 0, 'LiftComplex');
@@ -187,15 +199,36 @@ export function buildLiftComplex({ x, zS, zN, baseY, courtY, bridge, getTerrainH
 
   // --- Shaft tower ---
   const shaftH = topY - baseY;
-  add(g, box(W, shaftH, D), mats.peachTile, x, baseY + shaftH / 2, zc);
-  add(g, box(W + 0.3, 2.6, D + 0.3), mats.basalt, x, baseY - 0.55, zc);
-  add(g, box(W + 0.4, 0.14, D + 0.4), mats.cream, x, baseY + 0.8, zc);
-  for (let y = baseY + 4.2; y < topY - 3; y += 3.3) add(g, box(W + 0.16, 0.22, D + 0.16), mats.cream, x, y, zc, { cast: false });
+  const T = 0.14;
+  const bx = (bridge.x0 + bridge.x1) / 2;
+  const half = LIFT_DOOR.w / 2;
+  const lower = { x0: x - half, x1: x + half, y: baseY + 0.1, h: LIFT_DOOR.h, z: zS + 0.28 };
+  // The corner post trims the East edge of the upper doorway
+  const upper = { x0: bx - half, x1: x + W / 2 - 0.27, y: courtY, h: LIFT_DOOR.h, z: zN - 0.15 };
+  const windows = [];
+  for (let y = baseY + 5.2; y < courtY - 1.5; y += 3.3) windows.push(y);
+  for (const s of [-1, 1]) add(g, box(T, shaftH, D), mats.peachTile, x + s * (W - T) / 2, baseY + shaftH / 2, zc);
+  const inX = W / 2 - T;
+  piercedWall(g, mats.peachTile, x - inX, x + inX, baseY, topY, zS - T / 2, T, [
+    [lower.x0, lower.x1, baseY, lower.y + lower.h], ...windows.map((y) => [x - 0.53, x + 0.53, y + 0.12, y + 1.38]),
+  ]);
+  piercedWall(g, mats.peachTile, x - inX, x + inX, baseY, topY, zN + T / 2, T, [[upper.x0, upper.x1, upper.y, upper.y + upper.h]]);
+  const jambs = [lower.x0 - 0.12, lower.x1 + 0.12];
+  hollowBand(g, mats.basalt, x, baseY - 0.55, zc, W + 0.3, 2.6, D + 0.3, 0.29, jambs);
+  hollowBand(g, mats.cream, x, baseY + 0.8, zc, W + 0.4, 0.14, D + 0.4, 0.2, jambs);
+  for (let y = baseY + 4.2; y < topY - 3; y += 3.3) hollowBand(g, mats.cream, x, y, zc, W + 0.16, 0.22, D + 0.16, 0.2, null, false);
+  // Pit floor and door sills
+  add(g, box(W, 0.2, D), mats.basalt, x, baseY - 0.2, zc, { cast: false });
+  add(g, box(LIFT_DOOR.w, 0.4, 0.5), mats.steel, x, lower.y - 0.2, zS - 0.04, { cast: false });
+  add(g, box(upper.x1 - upper.x0, 0.12, 0.36), mats.steel, (upper.x0 + upper.x1) / 2, courtY - 0.062, zN + 0.12, { cast: false });
   for (const sx of [-1, 1]) for (const zz of [zS, zN]) add(g, box(0.34, shaftH, 0.34), mats.cream, x + sx * (W / 2 - 0.1), baseY + shaftH / 2, zz - Math.sign(zz - zc) * 0.1);
   // Landing windows on the street face
-  for (let y = baseY + 5.2; y < courtY - 1.5; y += 3.3) {
-    add(g, box(1.3, 1.5, 0.1), mats.cream, x, y + 0.75, zS + 0.04, { cast: false });
-    add(g, box(1.06, 1.26, 0.1), mats.glass, x, y + 0.75, zS + 0.07, { cast: false });
+  for (const y of windows) {
+    for (const s of [-1, 1]) {
+      add(g, box(0.12, 1.5, 0.1), mats.cream, x + s * 0.59, y + 0.75, zS + 0.04, { cast: false });
+      add(g, box(1.06, 0.12, 0.1), mats.cream, x, y + 0.75 + s * 0.69, zS + 0.04, { cast: false });
+    }
+    add(g, new THREE.PlaneGeometry(1.06, 1.26), mats.clearGlass, x, y + 0.75, zS + 0.07, { cast: false });
     for (const dx of [-0.27, 0.27]) add(g, box(0.04, 1.26, 0.04), mats.bronze, x + dx, y + 0.75, zS + 0.13, { cast: false });
     add(g, box(1.6, 0.1, 0.5), mats.cream, x, y + 1.62, zS + 0.22, { cast: false });
   }
@@ -208,7 +241,6 @@ export function buildLiftComplex({ x, zS, zN, baseY, courtY, bridge, getTerrainH
   add(g, new THREE.PlaneGeometry(4.16, 1.56), mats.liftSign, x, courtY + 3.7, zS + 0.17, { cast: false });
 
   liftDoor(g, mats, x, baseY + 0.1, zS + 0.15, 0);
-  const bx = (bridge.x0 + bridge.x1) / 2;
   liftDoor(g, mats, bx, courtY, zN - 0.02, Math.PI);
 
   // --- Queue shed and ticket booth ---
@@ -282,6 +314,10 @@ export function buildLiftComplex({ x, zS, zN, baseY, courtY, bridge, getTerrainH
   light.position.set(x + 0.6, baseY + 2.6, s1 - 0.8);
   g.add(light);
   lighting.registerAartiLight(light, 22);
+  g.userData.lift = {
+    x, zS, zN, zc, lower, upper,
+    shed: { x0: x - hw, x1: x + hw, z0: zS, z1: s1, y: baseY + 0.1 },
+  };
   return g;
 }
 

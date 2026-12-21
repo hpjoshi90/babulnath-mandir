@@ -8,6 +8,11 @@ import { createNeighborhood } from './buildings.js';
 import { createBabulnathTemple } from './temple.js';
 import { createControls } from './controls.js';
 import { createUI } from './ui.js';
+import { createAudio } from './audio.js';
+import { createInteractives } from './interactives.js';
+import { createLift } from './lift.js';
+import { createOcclusion } from './occlusion.js';
+import { createPlaques } from './plaques.js';
 
 const canvas = document.getElementById('scene-canvas');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -73,16 +78,34 @@ const presets = {
 };
 
 let ui = null;
+let lift = null;
+let interactives = null;
 const controls = createControls(camera, canvas, terrain, presets, {
   onModeChange: (m) => ui?.syncMode(m),
-  onPresetChange: (id) => ui?.syncPreset(id),
+  onPresetChange: (id) => {
+    lift?.cancel(); // jumping to a view steps out of the lift
+    ui?.syncPreset(id);
+  },
+  isInteractive: (e) => !!interactives?.isInteractive(e),
   onToggleLight: () => {
     const next = lighting.toggleMode();
     ui?.syncLight(next);
   },
 });
 
-ui = createUI({ controls, lighting });
+// 6. Atmosphere & interactivity: sound, bells and diyas, the rideable ₹1 lift, heritage plaques
+const { sites, mats, textures } = temple;
+const audio = createAudio({ onChange: (state) => ui?.syncAudio(state) });
+interactives = createInteractives({
+  sites, mats, textures, camera, canvas, lighting, audio, occluders: [terrain.mesh, temple.group, neighborhood],
+});
+scene.add(interactives.group);
+lift = createLift({ site: sites.lift, mats, camera, controls, terrain, audio });
+scene.add(lift.group);
+const occlusion = createOcclusion([terrain.mesh, temple.group, neighborhood]);
+const plaques = createPlaques({ sites, camera, occlusion, onToggle: (on) => ui?.syncPlaques(on) });
+
+ui = createUI({ controls, lighting, audio, plaques, lift, liftSite: sites.lift });
 
 // Start at Road Entrance looking up the grand staircase & temple shikhara
 controls.goToPreset('1', true);
@@ -102,6 +125,7 @@ window.__BABULNATH__ = {
     ui.syncLight(m);
   },
   setView: (x, y, z, tx, ty, tz) => {
+    lift.cancel();
     controls.setMode('fly');
     controls.lookAtPoint(new THREE.Vector3(x, y, z), new THREE.Vector3(tx, ty, tz));
   },
@@ -145,14 +169,46 @@ window.__babulnathDebug = {
   getStats: () => ({ ...window.__BABULNATH__.getStats(), sceneTriangles: sceneTriangles().total }),
 };
 
+// Phase 4 test hook. Audio stays silent when driven from here without a user gesture (autoplay policy).
+window.__babulnath = Object.freeze({
+  renderer,
+  scene,
+  camera,
+  getStats: () => ({ triangles: renderer.info.render.triangles, calls: renderer.info.render.calls }),
+  setPreset: window.__BABULNATH__.setPreset,
+  togglePlaques: (force) => plaques.toggle(force),
+  openPlaque: (id, item) => plaques.open(id, item),
+  closePlaque: () => plaques.close(),
+  getPlaqueState: () => plaques.getState(),
+  getLiftState: () => {
+    const y = camera.position.y;
+    return { ...lift.getState(), elevation: Number(y.toFixed(2)), zone: document.getElementById('zone-label').textContent };
+  },
+  triggerLift: (dir) => lift.trigger(dir),
+  ringNearestBell: () => interactives.ringNearestBell(),
+  lightNearestDiya: () => interactives.lightNearestDiya(),
+  getInteractiveState: () => interactives.getState(),
+  toggleAudio: (force) => audio.toggle(force),
+  toggleAmbient: (force) => (force === undefined ? ui.toggleAmbient() : audio.toggleAmbient(force)),
+  getAudioState: () => audio.getState(),
+});
+
 // Render Loop
 const clock = new THREE.Clock();
+const roadY = sites.lift.lower.y;
+const climb = temple.landmarks.courtyardY - roadY;
 function animate() {
   requestAnimationFrame(animate);
-  const dt = Math.min(0.05, clock.getDelta());
+  const real = Math.min(1, clock.getDelta()); // capped so a backgrounded tab does not skip ahead
+  const dt = Math.min(0.05, real);
   const elapsed = clock.elapsedTime;
 
   controls.update(dt);
+  lift.update(real);
+  camera.updateMatrixWorld();
+  interactives.update(real, elapsed);
+  audio.update((camera.position.y - EYE - roadY) / climb);
+  plaques.update();
   lighting.update(elapsed);
   temple.update(elapsed);
   ui.update(camera);

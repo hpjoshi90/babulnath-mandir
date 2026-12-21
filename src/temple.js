@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { createTextures } from './textures.js';
 import {
-  add, amalaka, bakeStatic, box, buildFlowerStalls, buildGarbhagrihaInterior, buildHangingBell, buildNandiPavilion,
+  add, amalaka, bakeStatic, box, buildFlowerStalls, buildGarbhagrihaInterior, buildNandiPavilion,
   buildPeacock, column, cyl, diya, dome, foliage, framed, garlandRing, groupAt, kalash, lathe, rathaTower, scallopedArch, spireProfile, strand, tint,
   toran, trishul,
 } from './details.js';
@@ -37,6 +37,7 @@ function createMaterials(textures, lighting) {
     steelFrame: std('steelFrame', { color: 0x7f8f97, roughness: 0.55, metalness: 0.35 }),
     bronze: std('bronze', { color: 0x3e2c1f, roughness: 0.45, metalness: 0.6, envMap }),
     granite: std('granite', { color: 0x8c5141, roughness: 0.35, envMap }),
+    clearGlass: std('clearGlass', { color: 0x9fb4ba, roughness: 0.1, transparent: true, opacity: 0.16, depthWrite: false }), // lift shaft windows
     glass: std('glass', { color: 0x33454f, roughness: 0.15, metalness: 0.2, envMap }),
     timber: std('timber', { color: 0x4e3222, roughness: 0.85 }),
     shutter: std('shutter', { color: 0x8db5ab, roughness: 0.8 }),
@@ -103,23 +104,23 @@ function createLeafMaterial(map) {
   return m;
 }
 
-/** Turns every glowMark() below `root` into one additive point cloud of flickering lamp halos. */
-function createLampGlow(root, map) {
-  const position = [];
-  const size = [];
+/** Detaches every marker below `root` carrying userData[key]; returns [{ pos, value }] in world space. */
+function collectMarks(root, key) {
   const marks = [];
-  const v = new THREE.Vector3();
   root.updateMatrixWorld(true);
-  root.traverse((o) => { if (o.userData.glow) marks.push(o); });
-  for (const o of marks) {
-    o.getWorldPosition(v);
-    position.push(v.x, v.y, v.z);
-    size.push(o.userData.glow);
+  root.traverse((o) => { if (o.userData[key]) marks.push(o); });
+  return marks.map((o) => {
+    const mark = { pos: o.getWorldPosition(new THREE.Vector3()), value: o.userData[key] };
     o.removeFromParent();
-  }
+    return mark;
+  });
+}
+
+/** One additive point cloud of flickering lamp halos; `marks` = [{ pos, value: size in metres }]. */
+export function createLampGlow(marks, map) {
   const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
-  geo.setAttribute('aSize', new THREE.Float32BufferAttribute(size, 1));
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(marks.flatMap((m) => m.pos.toArray()), 3));
+  geo.setAttribute('aSize', new THREE.Float32BufferAttribute(marks.map((m) => m.value), 1));
   const mat = new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
@@ -228,9 +229,11 @@ export function createBabulnathTemple(terrain, lighting) {
   approach.add(terrain.buildPaving((x, z) => z > COURT_SOUTH_Z && z <= 35 && x > -3 && x < 14, mats.step));
   approach.add(buildEntryGate({ x: GATE.x, y: getTerrainHeight(GATE.x, GATE.z) + 0.05, z: GATE.z, mats, lighting }));
   approach.add(buildGateShrine({ x: 10.75, y: getTerrainHeight(10.75, 39.6) + 0.1, z: 39.6, mats }));
-  approach.add(buildLiftComplex({
+  const liftComplex = buildLiftComplex({
     ...LIFT, baseY: getTerrainHeight(LIFT.x, LIFT.zS) + 0.05, courtY: COURT_Y, getTerrainHeight, mats, lighting,
-  }));
+  });
+  const liftSite = liftComplex.userData.lift;
+  approach.add(liftComplex);
   approach.add(buildFlowerStalls({ getTerrainHeight, mats, lighting }));
   buildStaircase();
 
@@ -420,14 +423,15 @@ export function createBabulnathTemple(terrain, lighting) {
   buildShrine({ x: CX - 13.5, z: CZ - 14.5, ry: 0, scale: 0.95, deity: 'ganesha' });
   buildShrine({ x: CX + 13.2, z: CZ - 12.5, ry: 0, scale: 0.95, deity: 'parvati' });
   // The six subsidiary shrines named in the BMC heritage dossier, around the perimeter and verandahs
-  for (const [id, x, z, ry] of [
+  const NAMED_SHRINES = [
     ['lakshmi-narayan', 17.4, -30.6, 0],
     ['kashi-vishwanath', -11.0, -28.6, Math.PI / 2],
     ['virat-swaroop', -11.0, -37.5, Math.PI / 2],
     ['hanuman', 19.4, -26.0, -Math.PI / 2],
     ['gayatri-mata', -11.0, -46.4, Math.PI / 2],
     ['datta', 19.4, -63.0, -Math.PI / 2],
-  ]) courtyard.add(buildNamedShrine({ x, y: COURT_Y, z, ry, id, mats }));
+  ];
+  for (const [id, x, z, ry] of NAMED_SHRINES) courtyard.add(buildNamedShrine({ x, y: COURT_Y, z, ry, id, mats }));
   buildTulsi(CX - 11.2, CZ + 12);
 
   function buildShrine({ x, z, ry, scale, deity }) {
@@ -528,6 +532,7 @@ export function createBabulnathTemple(terrain, lighting) {
   // =========================================================================
   // 4. SABHA MANDAP (open, southern half) and GUDH MANDAP (enclosed, northern half)
   // =========================================================================
+  const bellHooks = []; // world-space suspension points; interactives.js hangs the swinging bells
   buildSabhamandap();
   buildGudhMandap();
 
@@ -597,7 +602,7 @@ export function createBabulnathTemple(terrain, lighting) {
 
     // Brass ghantas along the entrance bay and aisle
     for (const [bx, bz] of [[-1.25, 5.0], [0, 5.0], [1.25, 5.0], [-1.7, 1.9], [1.7, 1.9]]) {
-      sabha.add(buildHangingBell({ x: bx, y: CEIL - 0.25, z: bz, mats }));
+      bellHooks.push(new THREE.Vector3(CX + bx, COURT_Y + CEIL - 0.25, SABHA_Z + bz));
     }
 
     // Deep eave with brackets, then a flat roof behind the continuous crenellated parapet
@@ -709,7 +714,7 @@ export function createBabulnathTemple(terrain, lighting) {
     add(g, lathe([[0, -0.42], [0.05, -0.32], [0.17, -0.2], [0.2, -0.08], [0.1, 0], [0.26, 0.08]], 12), mats.brass, 0, GUDH_CEIL + 0.62, DOME_Z, { cast: false }); // lotus pendant
     for (const s of [-1, 1]) {
       add(g, box(0.5, 0.26, depth - 0.3), mats.relief, s * 2.4, GUDH_CEIL - 0.13, midZ, { cast: false });
-      for (const z of [-5.15, -1.9]) g.add(buildHangingBell({ x: s * 1.45, y: GUDH_CEIL, z, mats }));
+      for (const z of [-5.15, -1.9]) bellHooks.push(new THREE.Vector3(CX + s * 1.45, COURT_Y + GUDH_CEIL, SABHA_Z + z));
     }
     add(g, box(12.2, 0.26, 0.5), mats.relief, 0, GUDH_CEIL - 0.13, -1.9, { cast: false });
     sabha.add(g);
@@ -916,7 +921,8 @@ export function createBabulnathTemple(terrain, lighting) {
   sanctum.add(dhvaja);
   buildGarbhagriha(); // positions the dhvaja on its mast
 
-  const lampGlow = createLampGlow(group, textures.glow);
+  const lampGlow = createLampGlow(collectMarks(group, 'glow'), textures.glow);
+  const litDiyas = collectMarks(group, 'diya');
   for (const zone of [approach, courtyard, sabha, sanctum]) bakeStatic(zone);
   group.add(lampGlow);
 
@@ -955,6 +961,12 @@ export function createBabulnathTemple(terrain, lighting) {
     const { x0, x1, zEnd } = LIFT.bridge;
     if (x < x0 || x > x1 || z < zEnd || z > LIFT.zN) return null;
     return eyeY !== undefined && eyeY < COURT_Y + 0.6 ? null : COURT_Y;
+  });
+
+  // Tiled floor of the lift queue shed
+  registerWalkableSurface((x, z) => {
+    const { x0, x1, z0, z1, y } = liftSite.shed;
+    return x >= x0 && x <= x1 && z >= z0 && z <= z1 ? y : null;
   });
 
   // Additive: raised Sabhamandap floor (with its front steps) and sanctum floor
@@ -1011,6 +1023,21 @@ export function createBabulnathTemple(terrain, lighting) {
     update,
     textures,
     leafMaterial: mats.leaf,
+    mats,
+    // Everything Phase 4 animates, in world coordinates
+    sites: {
+      lift: liftSite,
+      bellHooks,
+      litDiyas,
+      deepstambhs: [-7.6, 7.6].map((dx) => new THREE.Vector3(CX + dx, COURT_Y, NANDI_Z - 0.6)),
+      nandi: new THREE.Vector3(CX, COURT_Y, NANDI_Z),
+      mandapSteps: new THREE.Vector3(CX, COURT_Y, SABHA_Z + 6.98), // foot of the front wall, before the treads
+      mandapFloorY: COURT_Y + SABHA_FLOOR,
+      gudhMandap: new THREE.Vector3(CX, COURT_Y + SABHA_FLOOR, SABHA_Z + (GUDH_S + GUDH_N) / 2),
+      sanctumDoor: new THREE.Vector3(CX, COURT_Y + SANCTUM_FLOOR, SANCTUM_Z + ANT_N),
+      sanctum: new THREE.Vector3(CX, COURT_Y + SANCTUM_FLOOR, SANCTUM_Z),
+      shrines: NAMED_SHRINES.map(([id, x, z]) => ({ id, pos: new THREE.Vector3(x, COURT_Y, z) })),
+    },
     landmarks: {
       courtyardCenter: new THREE.Vector3(CX, COURT_Y, CZ + 8),
       courtyardY: COURT_Y,
