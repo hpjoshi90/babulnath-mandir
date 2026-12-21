@@ -168,21 +168,21 @@ export function createTextures() {
     o[0] = r; o[1] = g; o[2] = b; o[3] = h; o[4] = rough;
   });
 
-  // --- Fine carved cream stone for shafts / mouldings that must not show block joints (1.5 m) ---
+  // --- Lime-plastered ivory stone for shafts / mouldings that must not show block joints (1.5 m) ---
   const creamStone = makeSet(256, 1.5, 1.5, (u, v, o) => {
     const n = N(u, v, 1);
     const f = N(u, v, 4, 4, 0.2);
     const k = 1 + (n - 0.5) * 0.16 + (f - 0.5) * 0.1;
-    o[0] = 240 * k; o[1] = 226 * k; o[2] = 200 * k;
+    o[0] = 243 * k; o[1] = 237 * k; o[2] = 228 * k;
     o[3] = 0.5 + (f - 0.5) * 0.35;
     o[4] = 0.6 + n * 0.2;
   });
 
-  // --- Gujarat-Nagara sandstone: 4 ashlar courses + 1 carved lotus/diamond band (2 m tile) ---
-  const sandstone = makeSet(512, 2, 2, (u, v, o) => {
+  // --- Ivory temple ashlar: 4 lime-washed courses + 1 carved lotus/diamond band (2 m tile) ---
+  const ivoryStone = makeSet(512, 2, 2, (u, v, o) => {
     const n = N(u, v, 1);
     const f = N(u, v, 5, 5, 0.13);
-    let tone = 1 + (n - 0.5) * 0.24 + (f - 0.5) * 0.14;
+    let tone = 1 + (n - 0.5) * 0.12 + (f - 0.5) * 0.07;
     let h;
     if (v < 0.8) {
       const row = Math.floor(v / 0.2);
@@ -190,9 +190,9 @@ export function createTextures() {
       const bu = fract(u * 2 + (row % 2) * 0.5);
       const id = hash2(Math.floor(u * 2 + (row % 2) * 0.5) % 2, row);
       const e = Math.min(bu * 0.5, (1 - bu) * 0.5, fy, 0.2 - fy);
-      tone *= 0.93 + id * 0.12;
+      tone *= 0.97 + id * 0.05;
       const bevel = smooth(0.0015, 0.011, e);
-      tone *= 0.66 + 0.34 * bevel;
+      tone *= 0.84 + 0.16 * bevel;
       h = 0.3 + bevel * 0.35 + (f - 0.5) * 0.18;
     } else {
       const q = (v - 0.9) / 0.1; // -1..1 across the band
@@ -200,19 +200,91 @@ export function createTextures() {
       if (aq > 0.78) {
         const fillet = Math.sin(((aq - 0.78) / 0.22) * Math.PI);
         h = 0.45 + fillet * 0.5;
-        tone *= 0.82 + fillet * 0.22;
+        tone *= 0.9 + fillet * 0.12;
       } else {
         const pu = fract(u * 8) - 0.5;
         const dia = Math.abs(pu) * 2 + aq / 0.78;
         const bud = Math.hypot(pu * 2, aq / 0.78);
         const ridge = smooth(0.98, 0.8, dia) - smooth(0.68, 0.55, dia) * 0.65 + smooth(0.34, 0.12, bud) * 0.65;
         h = 0.18 + ridge * 0.75;
-        tone *= 0.66 + 0.4 * clamp01(ridge);
+        tone *= 0.78 + 0.25 * clamp01(ridge);
       }
     }
-    o[0] = 233 * tone; o[1] = 210 * tone; o[2] = 170 * tone;
+    o[0] = 242 * tone; o[1] = 235 * tone; o[2] = 226 * tone;
     o[3] = h;
     o[4] = 0.7 + n * 0.22;
+  });
+
+  // --- Heritage gate trapstone: grey-buff ashlar with monsoon-black vertical staining (2.4 m tile) ---
+  const gateStone = makeSet(512, 2.4, 2.4, (u, v, o) => {
+    const n = N(u, v, 1, 1, 0.22);
+    const f = N(u, v, 5, 5, 0.63);
+    const streak = smooth(0.5, 0.78, N(u, v, 5, 1, 0.47)) * (0.35 + n * 0.5);
+    const row = Math.floor(v * 6);
+    const fy = fract(v * 6) * 0.4;
+    const cu = u * 3 + (row % 2) * 0.5;
+    const id = hash2(Math.floor(cu) % 3, row + 60);
+    const bu = fract(cu) * 0.8;
+    const bevel = smooth(0.002, 0.02, Math.min(bu, 0.8 - bu, fy, 0.4 - fy));
+    const k = (0.86 + id * 0.18 + (f - 0.5) * 0.34 + (n - 0.5) * 0.3) * (0.68 + 0.32 * bevel) * (1 - streak * 0.55);
+    o[0] = 168 * k; o[1] = 157 * k; o[2] = 134 * k;
+    o[3] = bevel * 0.5 + f * 0.5;
+    o[4] = 0.82 + f * 0.16;
+  });
+
+  // --- Courtyard paving: terracotta-red slabs with scattered warm-grey basalt (2.4 m tile) ---
+  const paving = makeSet(512, 2.4, 2.4, (u, v, o) => {
+    const row = Math.floor(v * 6);
+    const cu = u * 4 + (row % 2) * 0.5;
+    const id = hash2(Math.floor(cu) % 4, row + 80);
+    const bu = fract(cu) * 0.6;
+    const bv = fract(v * 6) * 0.4;
+    const joint = smooth(0.003, 0.012, Math.min(bu, 0.6 - bu, bv, 0.4 - bv));
+    const n = N(u, v, 1, 1, 0.35);
+    const f = N(u, v, 6, 6, 0.15);
+    const k = (0.84 + id * 0.2 + (n - 0.5) * 0.35 + (f - 0.5) * 0.2) * (0.62 + 0.38 * joint);
+    const grey = id > 0.74;
+    o[0] = (grey ? 142 : 168) * k; o[1] = (grey ? 131 : 106) * k; o[2] = (grey ? 121 : 84) * k;
+    o[3] = joint * 0.6 + f * 0.3;
+    o[4] = 0.72 + f * 0.22;
+  });
+
+  // --- Babulnath Road asphalt: dark aggregate with worn, patched areas (5 m tile) ---
+  const asphalt = makeSet(512, 5, 5, (u, v, o) => {
+    const n = N(u, v, 1, 1, 0.8);
+    const g = hash2(Math.floor(u * 512), Math.floor(v * 512));
+    const k = 0.8 + (n - 0.5) * 0.7 + (g - 0.5) * 0.28;
+    o[0] = 84 * k; o[1] = 84 * k; o[2] = 87 * k;
+    o[3] = 0.4 + g * 0.4;
+    o[4] = 0.88 + g * 0.1;
+  });
+
+  /** Plain grid tiling: n x m tiles over the texture, one base colour, light grout. */
+  const tiled = (tileM, n, m, [r, g, b], grout, rough) => makeSet(256, tileM, tileM, (u, v, o) => {
+    const fu = fract(u * n);
+    const fv = fract(v * m);
+    const id = hash2(Math.floor(u * n) + n, Math.floor(v * m) + m * 3);
+    const e = Math.min(fu, 1 - fu, fv, 1 - fv);
+    const face = smooth(0.015, 0.05, e);
+    const k = 0.9 + id * 0.14 + (N(u, v, 2, 2, 0.4) - 0.5) * 0.2;
+    o[0] = grout[0] + (r * k - grout[0]) * face;
+    o[1] = grout[1] + (g * k - grout[1]) * face;
+    o[2] = grout[2] + (b * k - grout[2]) * face;
+    o[3] = 0.3 + face * 0.5;
+    o[4] = rough + (1 - face) * 0.4;
+  });
+  const peachTile = tiled(1.6, 4, 4, [238, 206, 174], [205, 180, 155], 0.42); // lift shaft cladding
+  const floorTile = tiled(1.2, 4, 4, [164, 88, 56], [196, 164, 136], 0.36); // gallery floor
+
+  // --- Galvanised corrugated sheet; ridges run along U (0.9 m tile) ---
+  const corrugated = makeSet(256, 0.9, 0.9, (u, v, o) => {
+    const wave = 0.5 + 0.5 * Math.cos(v * Math.PI * 2 * 9);
+    const n = N(u, v, 1, 1, 0.55);
+    const rust = smooth(0.62, 0.8, n) * 0.25;
+    const k = 0.72 + wave * 0.28 + (n - 0.5) * 0.12;
+    o[0] = 196 * k; o[1] = (199 - rust * 60) * k; o[2] = (200 - rust * 110) * k;
+    o[3] = wave;
+    o[4] = 0.5 + n * 0.25;
   });
 
   // --- Weathered South Mumbai basalt: rough irregular courses (2.4 m tile) ---
@@ -303,15 +375,23 @@ export function createTextures() {
   return {
     marble,
     creamStone,
-    sandstone,
+    ivoryStone,
+    gateStone,
+    paving,
+    asphalt,
+    peachTile,
+    floorTile,
+    corrugated,
     basalt,
     roofTile,
     brass,
     mumbaiFacade,
     toran: { map: toranTexture() },
-    signboard: { map: signboardTexture() },
+    omPlaque: { map: signTexture(768, 320, { bg: '#6d1220', fg: '#f3c14b', border: '#d9a02f', lines: [['ॐ नमः शिवाय', 0.5, 150]] }) },
+    gatePlaque: { map: signTexture(512, 160, { bg: '#f3eee2', fg: '#8a1c14', border: '#8a1c14', lines: [['ॐ नमः शिवाय', 0.52, 84]] }) },
+    liftSign: { map: signTexture(768, 288, { bg: '#123f7a', fg: '#ffffff', border: '#f4c430', family: 'Arial,Roboto,"Noto Sans","Noto Sans Devanagari","Nirmala UI",sans-serif', lines: [['₹1 LIFT', 0.36, 138], ['लिफ्ट', 0.76, 92]] }) },
+    pictures: { map: picturesTexture() },
     inlay: { map: inlayTexture() },
-    medallion: { map: medallionTexture() },
     environment: environmentTexture(),
   };
 }
@@ -377,61 +457,82 @@ function toranTexture() {
   return t;
 }
 
-function signboardTexture() {
-  const W = 1024;
-  const H = 256;
+export const DEVANAGARI = '"Noto Serif Devanagari","Kohinoor Devanagari","Devanagari Sangam MN","Nirmala UI","Mangal","Noto Sans Devanagari",serif';
+
+/** Bordered sign panel. lines = [[text, centre v (0 top - 1 bottom), max px size], ...]. */
+function signTexture(W, H, { bg, fg, border, lines, family = DEVANAGARI }) {
   const c = makeCanvas(W, H);
   const ctx = c.getContext('2d');
-  const bg = ctx.createLinearGradient(0, 0, 0, H);
-  bg.addColorStop(0, '#fff6dd');
-  bg.addColorStop(1, '#f0dcae');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, W, H);
-
-  const gold = ctx.createLinearGradient(0, 0, W, H);
-  gold.addColorStop(0, '#a86b12');
-  gold.addColorStop(0.5, '#e3ab3a');
-  gold.addColorStop(1, '#a86b12');
-  ctx.strokeStyle = gold;
-  ctx.lineWidth = 14;
-  ctx.strokeRect(9, 9, W - 18, H - 18);
-  ctx.lineWidth = 3;
-  ctx.strokeRect(40, 40, W - 80, H - 80);
-  ctx.fillStyle = '#b8771a';
-  const diamond = (x, y, r) => {
-    ctx.beginPath();
-    ctx.moveTo(x, y - r);
-    ctx.lineTo(x + r, y);
-    ctx.lineTo(x, y + r);
-    ctx.lineTo(x - r, y);
-    ctx.fill();
-  };
-  for (let i = 0; i <= 32; i++) {
-    const x = 28 + (i / 32) * (W - 56);
-    diamond(x, 28, 7);
-    diamond(x, H - 28, 7);
-  }
-  for (let i = 1; i < 7; i++) {
-    const y = 28 + (i / 7) * (H - 56);
-    diamond(28, y, 7);
-    diamond(W - 28, y, 7);
-  }
-
+  ctx.strokeStyle = border;
+  ctx.lineWidth = H * 0.045;
+  ctx.strokeRect(H * 0.05, H * 0.05, W - H * 0.1, H - H * 0.1);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  const text = 'श्री बाबुलनाथ मंदिर';
-  const family = '"Noto Serif Devanagari","Kohinoor Devanagari","Devanagari Sangam MN","Nirmala UI","Mangal","Noto Sans Devanagari",serif';
-  let size = 128;
-  do {
-    ctx.font = `700 ${size}px ${family}`;
-    size -= 4;
-  } while (ctx.measureText(text).width > W - 180 && size > 40);
-  ctx.lineJoin = 'round';
-  ctx.strokeStyle = '#d99a2b';
-  ctx.lineWidth = 9;
-  ctx.strokeText(text, W / 2, H / 2 + 8);
-  ctx.fillStyle = '#7d1f12';
-  ctx.fillText(text, W / 2, H / 2 + 8);
+  ctx.fillStyle = fg;
+  for (const [text, v, max] of lines) {
+    let size = max;
+    do {
+      ctx.font = `800 ${size}px ${family}`;
+      size -= 4;
+    } while (ctx.measureText(text).width > W * 0.86 && size > 20);
+    ctx.fillText(text, W / 2, H * v);
+  }
+  return toTexture(c, { srgb: true });
+}
+
+/** 2x2 atlas of painted heritage views of the temple for the lift gallery. */
+function picturesTexture() {
+  const S = 512;
+  const c = makeCanvas(S, S);
+  const ctx = c.getContext('2d');
+  const scenes = [
+    ['#e8b46a', '#f6e2b4', '#8a4a2c', '#6d7a4a'],
+    ['#7fa8c9', '#e9e2cc', '#e9ddca', '#5b7a4d'],
+    ['#38335e', '#d9764a', '#2a1f2c', '#1d1a24'],
+    ['#b9a483', '#e6d8bb', '#6b5138', '#8c7452'],
+  ];
+  scenes.forEach(([top, low, stone, ground], i) => {
+    const h = S / 2;
+    ctx.save();
+    ctx.translate((i % 2) * h, Math.floor(i / 2) * h);
+    ctx.beginPath();
+    ctx.rect(0, 0, h, h);
+    ctx.clip();
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, top);
+    g.addColorStop(1, low);
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, h, h);
+    ctx.fillStyle = ground;
+    ctx.fillRect(0, h * 0.8, h, h * 0.2);
+    ctx.fillStyle = stone;
+    const cx = h * (0.42 + (i % 3) * 0.08);
+    const spire = (x, base, w, height) => {
+      ctx.beginPath();
+      ctx.moveTo(x - w, base);
+      ctx.quadraticCurveTo(x - w * 0.8, base - height * 0.65, x - w * 0.16, base - height);
+      ctx.lineTo(x + w * 0.16, base - height);
+      ctx.quadraticCurveTo(x + w * 0.8, base - height * 0.65, x + w, base);
+      ctx.fill();
+    };
+    spire(cx, h * 0.66, 38, 128);
+    spire(cx - 40, h * 0.66, 15, 58);
+    spire(cx + 40, h * 0.66, 15, 58);
+    ctx.fillRect(cx - 78, h * 0.62, 156, h * 0.2);
+    ctx.fillStyle = 'rgba(20,10,8,0.65)';
+    for (let k = 0; k < 5; k++) {
+      ctx.beginPath();
+      ctx.arc(cx - 60 + k * 30, h * 0.72, 9, Math.PI, 0);
+      ctx.rect(cx - 69 + k * 30, h * 0.72, 18, h * 0.1);
+      ctx.fill();
+    }
+    ctx.fillStyle = '#e2621b';
+    ctx.fillRect(cx, h * 0.66 - 150, 20, 10);
+    ctx.fillRect(cx - 1, h * 0.66 - 150, 2, 24);
+    ctx.restore();
+  });
   return toTexture(c, { srgb: true });
 }
 
@@ -478,45 +579,6 @@ function inlayTexture() {
   const t = toTexture(c, { srgb: true });
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   return t;
-}
-
-function medallionTexture() {
-  const S = 512;
-  const c = makeCanvas(S, S);
-  const ctx = c.getContext('2d');
-  const disc = (r, color) => {
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.arc(S / 2, S / 2, r, 0, Math.PI * 2);
-    ctx.fill();
-  };
-  const petals = (n, r0, r1, w, color, phase = 0) => {
-    ctx.fillStyle = color;
-    for (let i = 0; i < n; i++) {
-      ctx.save();
-      ctx.translate(S / 2, S / 2);
-      ctx.rotate(((i + phase) / n) * Math.PI * 2);
-      ctx.beginPath();
-      ctx.moveTo(0, -r0);
-      ctx.quadraticCurveTo(w, -(r0 + r1) / 2, 0, -r1);
-      ctx.quadraticCurveTo(-w, -(r0 + r1) / 2, 0, -r0);
-      ctx.fill();
-      ctx.restore();
-    }
-  };
-  disc(256, '#5b3a2c');
-  disc(246, '#c9973f');
-  disc(238, '#f1e8d8');
-  petals(24, 190, 234, 26, '#2f5a4c');
-  disc(186, '#8e3b2a');
-  disc(178, '#f1e8d8');
-  petals(16, 60, 174, 40, '#c9973f');
-  petals(16, 66, 156, 24, '#8e3b2a');
-  petals(8, 20, 110, 44, '#f0d9a6', 0.5);
-  petals(8, 20, 98, 28, '#2f5a4c', 0.5);
-  disc(26, '#e2b04a');
-  disc(14, '#8e3b2a');
-  return toTexture(c, { srgb: true });
 }
 
 /** Tiny equirectangular sky/ground gradient so brass, silver and polished stone have reflections. */

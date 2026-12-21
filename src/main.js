@@ -38,24 +38,26 @@ const neighborhood = createNeighborhood(osmData, terrain, temple.textures.mumbai
 scene.add(neighborhood);
 
 // 5. Camera Presets (1: Road Entrance, 2: Temple Courtyard, 3: Aerial Overview, 4: Sanctum)
-const { courtyardY, sanctumViewPos, sanctumTarget } = temple.landmarks;
-const entranceY = terrain.getWalkableHeight(2.0, 60.0) + 2.2;
+const { courtyardY, gate, sanctumViewPos, sanctumTarget } = temple.landmarks;
+const EYE = 1.75;
 
 const presets = {
+  // From the paved street: double-arched gate, stalls, steps through the right arch, ₹1 lift tower above
   '1': {
     mode: 'walk',
-    pos: new THREE.Vector3(2.0, entranceY, 60.0),
-    target: new THREE.Vector3(2.0, courtyardY + 11.0, -54.0),
+    pos: new THREE.Vector3(-3.6, terrain.getWalkableHeight(-3.6, 59.5) + EYE, 59.5),
+    target: new THREE.Vector3(2.6, gate.y + 7.0, 40.0),
   },
+  // South-east corner of the courtyard: Nandi, both Deepstambhs, parapets and the full shikhara
   '2': {
     mode: 'walk',
-    pos: new THREE.Vector3(2.0, courtyardY + 1.75, -24.5),
-    target: new THREE.Vector3(2.0, courtyardY + 9.5, -54.5),
+    pos: new THREE.Vector3(17.0, courtyardY + EYE, -22.8),
+    target: new THREE.Vector3(1.0, courtyardY + 9.0, -46.0),
   },
   '3': {
     mode: 'fly',
-    pos: new THREE.Vector3(88.0, 92.0, 86.0),
-    target: new THREE.Vector3(-2.0, courtyardY + 2.0, -28.0),
+    pos: new THREE.Vector3(20.0, 82.0, 64.0),
+    target: new THREE.Vector3(3.0, courtyardY - 6.0, -7.0),
   },
   '4': {
     mode: 'walk',
@@ -92,6 +94,10 @@ window.__BABULNATH__ = {
   setLighting: (m) => {
     lighting.setMode(m);
     ui.syncLight(m);
+  },
+  setView: (x, y, z, tx, ty, tz) => {
+    controls.setMode('fly');
+    controls.lookAtPoint(new THREE.Vector3(x, y, z), new THREE.Vector3(tx, ty, tz));
   },
   getStats: () => ({
     buildings: osmData.metadata.counts.buildings,

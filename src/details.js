@@ -155,9 +155,18 @@ const RATHA_SIDE = [
 ];
 const TRIRATHA_SIDE = [[-0.84, 0.84], [-0.42, 0.84], [-0.42, 1], [0.42, 1], [0.42, 0.84]];
 
+// Pancharatha outline further cut into 17 fine vertical ribs per face (main shikhara)
+const RIBBED_SIDE = Array.from({ length: 17 }, (_, k) => {
+  const t0 = -0.8 + (k / 17) * 1.6;
+  const t1 = -0.8 + ((k + 1) / 17) * 1.6;
+  const mid = Math.abs(t0 + t1) / 2;
+  const d = (mid < 0.27 ? 1 : mid < 0.56 ? 0.9 : 0.8) - (k % 2 ? 0.05 : 0);
+  return k < 16 ? [[t0, d], [t1, d]] : [[t0, d]];
+}).flat();
+
 /** Extrudes a stepped ratha plan through a [y, halfX, halfZ?] profile with flat, crisp faces. */
-export function rathaTower(profile, { simple = false, cap = true } = {}) {
-  const side = simple ? TRIRATHA_SIDE : RATHA_SIDE;
+export function rathaTower(profile, { simple = false, ribbed = false, cap = true } = {}) {
+  const side = simple ? TRIRATHA_SIDE : ribbed ? RIBBED_SIDE : RATHA_SIDE;
   const plan = [
     ...side.map(([a, b]) => [a, b]),
     ...side.map(([a, b]) => [b, -a]),
@@ -266,23 +275,23 @@ export function scallopedArch({ w, h, t, openW, rise, foils = 7 }) {
 /** Carved column: moulded square base, fluted shaft with ring bands, bell capital & corbel brackets. */
 export function column(parent, x, y, z, { h, r = 0.34, mats, shaft = mats.cream }) {
   const g = groupAt(x, y, z);
-  add(g, box(r * 3.1, 0.22, r * 3.1), mats.sandstone, 0, 0.11, 0);
+  add(g, box(r * 3.1, 0.22, r * 3.1), mats.ivory, 0, 0.11, 0);
   add(g, box(r * 2.7, 0.4, r * 2.7), mats.cream, 0, 0.42, 0);
-  add(g, box(r * 2.95, 0.1, r * 2.95), mats.sandstone, 0, 0.67, 0);
+  add(g, box(r * 2.95, 0.1, r * 2.95), mats.ivory, 0, 0.67, 0);
   add(g, lathe([[r * 1.3, 0], [r * 1.42, 0.07], [r * 1.2, 0.14], [r * 1.05, 0.2]], 16), shaft, 0, 0.72, 0, { cast: false });
   const capH = 0.75;
   const shaftH = h - 0.9 - capH;
   add(g, fluted(r * 0.86, r, shaftH), shaft, 0, 0.9 + shaftH / 2, 0);
   for (const f of [0.36, 0.42, 0.92]) {
-    add(g, cyl(r * 1.06, r * 1.06, 0.07, 14), mats.sandstone, 0, 0.9 + shaftH * f, 0, { cast: false });
+    add(g, cyl(r * 1.06, r * 1.06, 0.07, 14), mats.ivory, 0, 0.9 + shaftH * f, 0, { cast: false });
   }
   add(g, lathe([[r * 0.86, 0], [r * 1.25, 0.1], [r * 1.3, 0.17], [r * 0.95, 0.24], [r * 1.35, 0.36]], 16), shaft, 0, h - capH, 0);
-  add(g, box(r * 2.7, 0.14, r * 2.7), mats.sandstone, 0, h - 0.33, 0);
+  add(g, box(r * 2.7, 0.14, r * 2.7), mats.ivory, 0, h - 0.33, 0);
   // Corbel cross-brackets
   add(g, box(r * 4.6, 0.13, r * 1.5), mats.cream, 0, h - 0.195, 0);
   add(g, box(r * 1.5, 0.13, r * 4.6), mats.cream, 0, h - 0.195, 0);
-  add(g, box(r * 5.6, 0.13, r * 1.7), mats.sandstone, 0, h - 0.065, 0);
-  add(g, box(r * 1.7, 0.13, r * 5.6), mats.sandstone, 0, h - 0.065, 0);
+  add(g, box(r * 5.6, 0.13, r * 1.7), mats.ivory, 0, h - 0.065, 0);
+  add(g, box(r * 1.7, 0.13, r * 5.6), mats.ivory, 0, h - 0.065, 0);
   parent.add(g);
   return g;
 }
@@ -291,12 +300,12 @@ export function column(parent, x, y, z, { h, r = 0.34, mats, shaft = mats.cream 
 export function chhatri(parent, x, y, z, { w, h, mats }) {
   const g = groupAt(x, y, z);
   const p = w * 0.36;
-  add(g, box(w, h * 0.08, w), mats.sandstone, 0, h * 0.04, 0);
+  add(g, box(w, h * 0.08, w), mats.ivory, 0, h * 0.04, 0);
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) add(g, cyl(w * 0.055, w * 0.07, h * 0.36, 8), mats.cream, sx * p, h * 0.26, sz * p);
   }
   add(g, box(w * 0.92, h * 0.05, w * 0.92), mats.cream, 0, h * 0.455, 0);
-  add(g, box(w * 1.2, h * 0.045, w * 1.2), mats.sandstone, 0, h * 0.5, 0);
+  add(g, box(w * 1.2, h * 0.045, w * 1.2), mats.ivory, 0, h * 0.5, 0);
   add(g, dome(w * 0.45, h * 0.32), mats.cream, 0, h * 0.52, 0);
   add(g, kalash(h * 0.24, 10), mats.brass, 0, h * 0.83, 0);
   parent.add(g);
@@ -346,89 +355,15 @@ export function diya(parent, x, y, z, mats, s = 1, flameMat = mats.flame) {
 }
 
 // =============================================================================================
-// 1. Babulnath Road torana gateway
+// 1. Flower / bilva-patra bazaar
 // =============================================================================================
-export function buildEntranceGateway({ x, y, z, textures, mats, lighting }) {
-  const g = groupAt(x, y, z, 'EntranceGateway');
-  const shaftH = 4.5;
-
-  for (const side of [-1, 1]) {
-    // Twin stepped pilasters: inner pair-member taller and further forward
-    for (const [px, w, d, top] of [[3.55, 1.05, 1.5, shaftH], [4.62, 0.85, 1.2, shaftH - 0.25]]) {
-      const cx = side * px;
-      add(g, box(w + 0.35, 0.95, d + 0.35), mats.basalt, cx, 0.2, 0); // sinks below grade
-      add(g, box(w + 0.2, 0.18, d + 0.2), mats.sandstone, cx, 0.76, 0);
-      add(g, box(w + 0.08, 0.14, d + 0.08), mats.cream, cx, 0.92, 0);
-      add(g, box(w - 0.12, top, d - 0.12), mats.sandstone, cx, 0.95 + top / 2, 0);
-      for (const fz of [-1, 1]) {
-        add(g, box(w * 0.52, top - 1.3, 0.1), mats.cream, cx, 0.95 + top / 2, fz * (d / 2 - 0.03), { cast: false });
-        add(g, box(w * 0.2, w * 0.2, 0.08), mats.brass, cx, 0.95 + top * 0.5, fz * (d / 2 + 0.03), { rz: Math.PI / 4, cast: false });
-      }
-      for (const by of [0.42, top * 0.5 - 0.6, top * 0.5 + 0.6, top - 0.32]) {
-        add(g, box(w + 0.06, 0.13, d + 0.06), mats.cream, cx, 0.95 + by, 0);
-      }
-      add(g, box(w + 0.22, 0.16, d + 0.22), mats.sandstone, cx, 0.95 + top - 0.1, 0);
-    }
-    chhatri(g, side * 4.1, 6.75, 0, { w: 1.7, h: 2.5, mats });
-    strand(g, mats, side * 3.02, 5.3, 0.82, 2.2, 0.075);
-    strand(g, mats, side * 4.08, 5.3, 0.82, 1.7, 0.075);
-
-    // Brass bracket lantern
-    add(g, box(0.07, 0.07, 0.7), mats.brass, side * 3.55, 4.55, 1.05, { cast: false });
-    add(g, cyl(0.012, 0.012, 0.35, 4), mats.brass, side * 3.55, 4.36, 1.34, { cast: false });
-    add(g, lathe([[0.2, 0], [0.13, 0.1], [0.04, 0.18]], 8), mats.brass, side * 3.55, 4.02, 1.34, { cast: false });
-    add(g, cyl(0.15, 0.11, 0.36, 8), mats.lamp, side * 3.55, 3.84, 1.34, { cast: false });
-    add(g, cyl(0.13, 0.07, 0.08, 8), mats.brass, side * 3.55, 3.63, 1.34, { cast: false });
-  }
-
-  // Scalloped central archway between pilasters
-  add(g, scallopedArch({ w: 6.1, h: 2.35, t: 0.9, openW: 5.9, rise: 1.95, foils: 9 }), mats.sandstone, 0, 3.5, 0);
-  add(g, scallopedArch({ w: 6.1, h: 2.35, t: 1.06, openW: 6.08, rise: 2.12, foils: 9 }), mats.cream, 0, 3.5, 0, { cast: false });
-  for (const side of [-1, 1]) {
-    add(g, new THREE.TorusGeometry(0.24, 0.05, 6, 18), mats.brass, side * 2.45, 5.35, 0.56, { cast: false });
-    ellipsoid(g, mats.brass, [0.12, 0.12, 0.05], [side * 2.45, 5.35, 0.56], {}, 10);
-  }
-
-  // Entablature: stacked mouldings + dentil brackets
-  add(g, box(10.5, 0.24, 1.6), mats.cream, 0, 5.95, 0);
-  add(g, box(10.2, 0.34, 1.4), mats.sandstone, 0, 6.22, 0);
-  add(g, box(10.9, 0.18, 1.95), mats.cream, 0, 6.48, 0);
-  add(g, box(10.6, 0.18, 1.75), mats.sandstone, 0, 6.66, 0);
-  for (let i = 0; i < 21; i++) {
-    for (const fz of [-1, 1]) add(g, box(0.16, 0.2, 0.18), mats.cream, -5 + i * 0.5, 6.29, fz * 0.78, { cast: false });
-  }
-
-  // Attic with Devanagari plaque and curved shoulders
-  add(g, box(5.7, 1.65, 1.1), mats.sandstone, 0, 7.55, 0);
-  add(g, box(6.0, 0.16, 1.35), mats.cream, 0, 8.42, 0);
-  for (const side of [-1, 1]) add(g, box(0.4, 1.75, 1.25), mats.cream, side * 2.75, 7.6, 0);
-  add(g, box(5.02, 1.38, 0.1), mats.brass, 0, 7.55, 0.57, { cast: false });
-  add(g, new THREE.PlaneGeometry(4.86, 1.215), mats.signboard, 0, 7.55, 0.63, { cast: false });
-
-  chhatri(g, 0, 8.5, 0, { w: 2.5, h: 3.2, mats });
-  for (const side of [-1, 1]) add(g, kalash(0.75, 10), mats.brass, side * 2.6, 8.5, 0);
-
-  // Marigold torans: straight over the arch, swagged under the entablature
-  add(g, toran(5.9, 1.0), mats.toran, 0, 5.72, 0.62, { cast: false });
-  add(g, toran(10.2, 0.62, { bays: 4, sag: 0.24 }), mats.toran, 0, 6.42, 1.0, { cast: false });
-
-  const light = new THREE.PointLight(0xff9e3d, 0, 26, 1.5);
-  light.position.set(0, 4.4, 3.2);
-  g.add(light);
-  lighting.registerAartiLight(light, 42);
-  return g;
-}
-
-// =============================================================================================
-// 2. Flower / bilva-patra bazaar
-// =============================================================================================
-// Eight stalls inside the z = 24..54 bazaar strip. Spacing dodges the gateway (z ~ 47.6) and the
-// OSM apartment footprints that overlap parts of the strip (353761103 to the west, 353761011 to the east).
+// Eight stalls clustered on the paved street around the gate, clear of both arches. `ry` turns the counter (+Z) into the
+// lane; both rows follow the slanted OSM frontages (353761103 to the west, 353761011 to the east).
 const STALLS = [
-  { x: -3.6, z: 53.8, side: 1 }, { x: -3.6, z: 50.2, side: 1 },
-  { x: -3.3, z: 44.4, side: 1 }, { x: -3.0, z: 40.4, side: 1 },
-  { x: 7.5, z: 44.4, side: -1 }, { x: 7.5, z: 40.4, side: -1 },
-  { x: 7.4, z: 36.4, side: -1 }, { x: 7.4, z: 32.4, side: -1 },
+  { x: -4.6, z: 44.2, ry: 1.28 }, { x: -5.7, z: 47.8, ry: 1.28 },
+  { x: -6.8, z: 51.4, ry: 1.28 }, { x: -7.9, z: 55.0, ry: 1.28 },
+  { x: 3.9, z: 51.7, ry: -1.05 }, { x: 5.9, z: 48.2, ry: -1.05 },
+  { x: -2.7, z: 36.6, ry: 1.28 }, { x: 13.4, z: 37.4, ry: -Math.PI / 2 },
 ];
 const AWNINGS = [0xe8621d, 0xc62c22, 0xf2a21b, 0x2f8048];
 
@@ -470,9 +405,9 @@ export function buildFlowerStalls({ getTerrainHeight, textures, mats, lighting }
   STALLS.forEach((s, i) => {
     // Seat on the lowest footprint corner so nothing floats on the slope
     let sy = Infinity;
-    for (const dx of [-0.8, 0.8]) for (const dz of [-1.7, 1.7]) sy = Math.min(sy, getTerrainHeight(s.x + dx, s.z + dz));
+    for (const dx of [-1.2, 1.2]) for (const dz of [-1.2, 1.2]) sy = Math.min(sy, getTerrainHeight(s.x + dx, s.z + dz));
     const st = groupAt(s.x, sy + 0.12, s.z);
-    st.rotation.y = (s.side * Math.PI) / 2; // local +Z faces the approach
+    st.rotation.y = s.ry;
 
     // Three-tier display counter
     for (const [h, d, z] of [[0.82, 0.56, 0.5], [1.1, 0.5, -0.03], [1.38, 0.45, -0.5]]) {
@@ -524,16 +459,16 @@ export function buildFlowerStalls({ getTerrainHeight, textures, mats, lighting }
     g.add(st);
   });
 
-  // One shared light per side keeps the forward-lighting cost flat
+  // One shared light keeps the forward-lighting cost flat
   const light = new THREE.PointLight(0xffa748, 0, 24, 1.5);
-  light.position.set(2, getTerrainHeight(2, 41) + 4.6, 41);
+  light.position.set(-0.5, getTerrainHeight(-0.5, 48) + 4.6, 48);
   g.add(light);
   lighting.registerAartiLight(light, 34);
   return g;
 }
 
 // =============================================================================================
-// 3. Nandi pavilion + kurma
+// 2. Nandi pavilion + kurma
 // =============================================================================================
 function sculptNandi(mats) {
   const n = new THREE.Group();
@@ -599,15 +534,15 @@ export function buildNandiPavilion({ x, y, z, textures, mats, lighting }) {
   const g = groupAt(x, y, z, 'NandiPavilion');
   const W = 5.6;
   const P = 2.15;
-  // White-marble plinth with moulded sandstone courses
-  add(g, box(W, 0.22, W), mats.sandstone, 0, 0.11, 0);
+  // White-marble plinth with moulded ivory courses
+  add(g, box(W, 0.22, W), mats.ivory, 0, 0.11, 0);
   add(g, box(W - 0.35, 0.3, W - 0.35), mats.cream, 0, 0.37, 0);
   add(g, box(W - 0.1, 0.16, W - 0.1), mats.marble, 0, 0.6, 0);
   const floor = 0.68;
 
-  for (const px of [-P, P]) for (const pz of [-P, P]) column(g, px, floor, pz, { h: 3.5, r: 0.24, mats, shaft: mats.sandstone });
+  for (const px of [-P, P]) for (const pz of [-P, P]) column(g, px, floor, pz, { h: 3.0, r: 0.22, mats, shaft: mats.ivory });
 
-  const top = floor + 3.5;
+  const top = floor + 3.0;
   for (let i = 0; i < 4; i++) {
     const a = groupAt(0, 0, 0);
     a.rotation.y = (i * Math.PI) / 2;
@@ -617,20 +552,20 @@ export function buildNandiPavilion({ x, y, z, textures, mats, lighting }) {
     g.add(a);
   }
   // Beam, sloping chhajja, stepped neck, ribbed dome
-  add(g, box(2 * P + 0.7, 0.36, 2 * P + 0.7), mats.sandstone, 0, top + 0.18, 0);
-  add(g, rathaTower([[0, 3.05], [0.1, 3.1], [0.34, 2.5], [0.34, 2.3], [0.62, 2.25], [0.62, 2.45], [0.74, 2.45], [0.9, 2.05]], { simple: true }), mats.sandstone, 0, top + 0.36, 0);
+  add(g, box(2 * P + 0.7, 0.36, 2 * P + 0.7), mats.ivory, 0, top + 0.18, 0);
+  add(g, rathaTower([[0, 3.05], [0.1, 3.1], [0.34, 2.5], [0.34, 2.3], [0.62, 2.25], [0.62, 2.45], [0.74, 2.45], [0.9, 2.05]], { simple: true }), mats.ivory, 0, top + 0.36, 0);
   add(g, cyl(1.8, 1.95, 0.22, 24), mats.cream, 0, top + 1.34, 0);
-  add(g, dome(1.72, 1.45, 28), mats.cream, 0, top + 1.44, 0);
+  add(g, dome(1.72, 0.85, 28), mats.cream, 0, top + 1.44, 0);
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * Math.PI * 2;
-    ellipsoid(g, mats.sandstone, [0.16, 0.22, 0.16], [Math.cos(a) * 1.85, top + 1.52, Math.sin(a) * 1.85], {}, 8);
+    ellipsoid(g, mats.ivory, [0.16, 0.22, 0.16], [Math.cos(a) * 1.85, top + 1.52, Math.sin(a) * 1.85], {}, 8);
   }
-  add(g, amalaka(0.5, 0.26, 12, 2), mats.sandstone, 0, top + 2.95, 0);
-  add(g, kalash(0.95), mats.brass, 0, top + 3.02, 0);
+  add(g, amalaka(0.5, 0.26, 12, 2), mats.ivory, 0, top + 2.33, 0);
+  add(g, kalash(0.8), mats.brass, 0, top + 2.4, 0);
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) add(g, kalash(0.6, 8), mats.brass, sx * 2.35, top + 0.72, sz * 2.35);
 
   // Nandi on a marble pedestal, gaze (-Z / North) locked on the garbhagriha
-  add(g, box(1.75, 0.14, 3.05), mats.sandstone, 0, floor + 0.07, 0.45);
+  add(g, box(1.75, 0.14, 3.05), mats.ivory, 0, floor + 0.07, 0.45);
   add(g, box(1.6, 0.3, 2.9), mats.marble, 0, floor + 0.29, 0.45);
   add(g, box(1.72, 0.08, 3.02), mats.brass, 0, floor + 0.47, 0.45, { cast: false });
   const nandi = sculptNandi(mats);
@@ -650,7 +585,7 @@ export function buildNandiPavilion({ x, y, z, textures, mats, lighting }) {
 }
 
 // =============================================================================================
-// 4. Garbhagriha interior — origin = sanctum floor centre, doorway plane at local z = +5
+// 3. Garbhagriha interior — origin = sanctum floor centre, doorway plane at local z = +5
 // =============================================================================================
 export function buildGarbhagrihaInterior({ x, y, z, textures, mats, lighting }) {
   const g = groupAt(x, y, z, 'GarbhagrihaInterior');
@@ -681,7 +616,7 @@ export function buildGarbhagrihaInterior({ x, y, z, textures, mats, lighting }) 
   add(g, scallopedArch({ w: 2.3, h: 0.95, t: 0.14, openW: 1.4, rise: 0.6, foils: 5 }), mats.brass, 0, OH + 0.9, doorZ + 0.08);
   ellipsoid(g, mats.sindoor, [0.18, 0.22, 0.12], [0, OH + 1.12, doorZ + 0.14], {}, 10);
   ellipsoid(g, mats.sindoor, [0.12, 0.12, 0.1], [0, OH + 1.38, doorZ + 0.17], {}, 10);
-  for (const s of [-1, 0, 1]) add(g, kalash(s ? 0.4 : 0.55, 10), mats.brass, s * 1.05, OH + 1.85, doorZ + 0.08);
+  for (const s of [-1, 0, 1]) add(g, kalash(s ? 0.35 : 0.45, 10), mats.brass, s * 1.05, OH + 1.5, doorZ + 0.08);
   add(g, toran(3.9, 0.55, { bays: 3, sag: 0.1 }), mats.toran, 0, OH + 0.68, doorZ + 0.38, { cast: false });
   for (const s of [-1, 1]) strand(g, mats, s * (OW + 0.7), OH + 0.5, doorZ + 0.32, 2.3, 0.065);
 
@@ -780,7 +715,7 @@ export function buildGarbhagrihaInterior({ x, y, z, textures, mats, lighting }) 
     const to = new THREE.Vector3(0, ky + 1.5, cz);
     chain(g, mats, from, to);
   }
-  chain(g, mats, new THREE.Vector3(0, ky + 1.5, cz), new THREE.Vector3(0, 6.0, cz));
+  chain(g, mats, new THREE.Vector3(0, ky + 1.5, cz), new THREE.Vector3(0, 5.4, cz));
   add(g, cyl(0.006, 0.006, 0.75, 4), mats.ash, 0, ky - 0.45, cz, { cast: false }); // abhishek dhara
 
   // Trishul with damaru beside the pedestal
@@ -823,27 +758,7 @@ export function trishul(parent, mats, x, y, z, h) {
 }
 
 // =============================================================================================
-// 5. Deepstambh
-// =============================================================================================
-export function buildDeepstambh({ x, y, z, mats, diyaMat }) {
-  const g = groupAt(x, y, z, 'Deepstambh');
-  add(g, box(1.1, 0.3, 1.1), mats.sandstone, 0, 0.15, 0);
-  add(g, cyl(0.42, 0.48, 0.14, 8), mats.cream, 0, 0.37, 0);
-  add(g, lathe([[0.4, 0], [0.4, 0.07], [0.2, 0.18], [0.1, 0.32], [0.17, 0.5], [0.075, 0.66], [0.075, 3.0], [0.12, 3.06], [0.05, 3.14]], 14), mats.brass, 0, 0.44, 0);
-  const tiers = [[1.35, 0.62, 10], [1.85, 0.52, 8], [2.3, 0.42, 7], [2.7, 0.33, 6], [3.05, 0.24, 5]];
-  for (const [ty, r, n] of tiers) {
-    add(g, lathe([[0.07, 0], [r * 0.6, 0.03], [r, 0.08], [r, 0.12], [0.07, 0.09]], 16), mats.brass, 0, ty, 0);
-    for (let i = 0; i < n; i++) {
-      const a = (i / n) * Math.PI * 2 + ty;
-      diya(g, Math.cos(a) * r, ty + 0.1, Math.sin(a) * r, mats, 0.85, diyaMat);
-    }
-  }
-  add(g, kalash(0.42, 10), mats.brass, 0, 3.55, 0);
-  return g;
-}
-
-// =============================================================================================
-// 6. Hanging bell — { x, y, z } is the suspension point
+// 4. Hanging bell — { x, y, z } is the suspension point
 // =============================================================================================
 export function buildHangingBell({ x, y, z, mats }) {
   const g = groupAt(x, y, z, 'Ghanta');

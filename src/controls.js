@@ -70,7 +70,7 @@ export function createControls(camera, domElement, terrain, presets, callbacks) 
   function setMode(nextMode) {
     mode = nextMode === 'fly' ? 'fly' : 'walk';
     if (mode === 'walk') {
-      const groundY = terrain.getWalkableHeight(camera.position.x, camera.position.z);
+      const groundY = terrain.getWalkableHeight(camera.position.x, camera.position.z, camera.position.y);
       if (camera.position.y > groundY + EYE_HEIGHT + 12) {
         camera.position.y = groundY + EYE_HEIGHT;
       }
@@ -287,7 +287,7 @@ export function createControls(camera, domElement, terrain, presets, callbacks) 
     camera.position.x = Math.max(-BOUNDS, Math.min(BOUNDS, camera.position.x));
     camera.position.z = Math.max(-BOUNDS, Math.min(BOUNDS, camera.position.z));
 
-    const groundY = terrain.getWalkableHeight(camera.position.x, camera.position.z);
+    const groundY = terrain.getWalkableHeight(camera.position.x, camera.position.z, camera.position.y);
     if (mode === 'walk') {
       const targetY = groundY + EYE_HEIGHT;
       camera.position.y += (targetY - camera.position.y) * Math.min(1, dt * 12);

@@ -111,7 +111,7 @@ export function createTerrain(elevData, osmData) {
   const cLow = new THREE.Color('#8e8575');       // lower coastal urban earth
   const cMid = new THREE.Color('#6f8558');       // Malabar Hill lower foliage
   const cHigh = new THREE.Color('#4a6943');      // lush upper Malabar Hill canopy slope
-  const cTemple = new THREE.Color('#b89f7d');    // warm sandstone hillock spur
+  const cTemple = new THREE.Color('#5f7348');    // planted hillock spur around the compound walls
   const cRoad = new THREE.Color('#4c4d52');      // Mumbai asphalt corridor
   const cContour = new THREE.Color('#d6c6a8');   // subtle elevation contour line
   const tmp = new THREE.Color();
@@ -135,6 +135,10 @@ export function createTerrain(elevData, osmData) {
     if (dTemple < 1.0) {
       tmp.lerp(cTemple, (1 - dTemple) * 0.65);
     }
+
+    // Trodden stone/earth verge along the approach corridor (paved overlays sit on top)
+    const verge = Math.max(Math.abs(x - 4) - 11, z - 84, -22 - z);
+    if (verge < 4) tmp.lerp(cRoad, 0.75 * Math.min(1, 1 - verge / 4));
 
     // Subtle elevation contour lines every 4 meters
     const contourDist = Math.abs(((y % 4) + 4) % 4 - 2);
@@ -179,6 +183,36 @@ export function createTerrain(elevData, osmData) {
   mesh.receiveShadow = true;
   mesh.name = 'HillockTerrain';
 
+  /**
+   * Paved overlay for the lattice cells whose centre satisfies inside(x, z). Shares the terrain's own
+   * vertices and triangulation, so a small constant lift is enough to avoid any z-fighting.
+   */
+  function buildPaving(inside, material, lift = 0.05) {
+    const cell = SIZE / SEG;
+    const position = [];
+    const uv = [];
+    const vert = (ix, iz) => {
+      const x = -HALF + ix * cell;
+      const z = -HALF + iz * cell;
+      position.push(x, getTerrainHeight(x, z) + lift, z);
+      uv.push(x, -z);
+    };
+    for (let iz = 0; iz < SEG; iz++) {
+      for (let ix = 0; ix < SEG; ix++) {
+        if (!inside(-HALF + (ix + 0.5) * cell, -HALF + (iz + 0.5) * cell)) continue;
+        vert(ix, iz); vert(ix, iz + 1); vert(ix + 1, iz);
+        vert(ix, iz + 1); vert(ix + 1, iz + 1); vert(ix + 1, iz);
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.computeVertexNormals();
+    const m = new THREE.Mesh(g, material);
+    m.receiveShadow = true;
+    return m;
+  }
+
   // Walkable surface registry (populated by temple courtyard + grand staircase)
   const walkableSurfaces = [];
 
@@ -186,10 +220,11 @@ export function createTerrain(elevData, osmData) {
     walkableSurfaces.push(fn);
   }
 
-  function getWalkableHeight(x, z) {
+  /** `eyeY` (optional) lets overhead surfaces such as the lift gallery ignore walkers passing below. */
+  function getWalkableHeight(x, z, eyeY) {
     let h = getTerrainHeight(x, z);
     for (let i = 0; i < walkableSurfaces.length; i++) {
-      const sH = walkableSurfaces[i](x, z);
+      const sH = walkableSurfaces[i](x, z, eyeY);
       if (sH !== null && sH > h) {
         h = sH;
       }
@@ -202,6 +237,7 @@ export function createTerrain(elevData, osmData) {
     getTerrainHeight,
     getWalkableHeight,
     registerWalkableSurface,
+    buildPaving,
     halfExtent: HALF,
   };
 }

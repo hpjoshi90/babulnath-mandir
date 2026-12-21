@@ -67,7 +67,7 @@ export function createUI({ controls, lighting }) {
     if (pos.x > -20 && pos.x < 24 && pos.z > -68 && pos.z < -19) {
       return 'Temple Courtyard & Sabhamandap';
     }
-    if (pos.x > -14 && pos.x < 12 && pos.z >= -19 && pos.z <= 52) {
+    if (pos.x > -14 && pos.x < 14 && pos.z >= -19 && pos.z <= 52) {
       return '108-Step Grand Approach & Flower Bazaar';
     }
     if (pos.x < -30) return 'Malabar Hill Slope';

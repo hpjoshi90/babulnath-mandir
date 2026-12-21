@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { bakeStatic } from './details.js';
 
 function hashId(id) {
   let x = (id * 2654435761) >>> 0;
@@ -213,38 +214,38 @@ export function createNeighborhood(osmData, terrain, facade) {
     [-42, -8, 1.25], [-55, 8, 1.4], [-40, 22, 1.2], [-62, -35, 1.55],
     [-70, -15, 1.45], [-68, 10, 1.35], [-50, -68, 1.4], [-32, -74, 1.25],
     [-78, -50, 1.6], [-85, -25, 1.5], [-82, 5, 1.4], [-60, 35, 1.3],
-    // Temple hillock flanking trees (banyan / bilva / gulmohar)
-    [-25, -48, 1.25], [-24, -28, 1.1], [29, -52, 1.2], [30, -34, 1.15],
-    [27, -18, 1.05], [-21, -12, 1.0], [18, -74, 1.3], [-8, -76, 1.25],
+    // Dense banyan / tropical belt right behind the compound walls. The 4th value lifts the crown on a
+    // taller trunk where the ground falls away below the courtyard retaining wall.
+    [-23, -64, 1.6], [-24, -55, 1.8], [-23.5, -46, 1.6], [-24, -37, 1.8], [-23, -28, 1.5], [-24, -20, 1.3],
+    [-16, -73, 1.6, 1.5], [-9, -73, 1.5, 4], [-2, -73.5, 1.7, 5], [5, -73, 1.5, 5], [12, -73.5, 1.7, 5],
+    [27.5, -60, 1.6, 5], [27, -51, 1.7, 5], [28, -42, 1.6, 5.5], [27, -33, 1.7, 5], [27.5, -24, 1.5, 4.5],
+    [19, -14, 1.3, 3], [-11, -17.5, 1.1],
     // Approach & Babulnath Road avenue shade
     [-16, 16, 1.0], [15, 18, 1.05], [-19, 38, 1.15], [16, 40, 1.1],
     [-22, 58, 1.2], [22, 62, 1.15], [34, 24, 1.1], [42, -10, 1.2],
   ];
 
-  const trunkGeo = new THREE.CylinderGeometry(0.28, 0.45, 3.2, 6);
-  const crownGeo = new THREE.DodecahedronGeometry(2.6, 1);
-
-  for (let i = 0; i < treeCoords.length; i++) {
-    const [tx, tz, sc] = treeCoords[i];
-    const ty = getTerrainHeight(tx, tz);
+  // Clumped crown: one core plus five offset lobes reads as banyan foliage, not a single ball
+  const LOBES = [[0, 0.3, 0, 1], [1.7, -0.2, 0.5, 0.66], [-1.5, 0.1, 0.9, 0.7], [0.3, -0.1, -1.7, 0.68], [-0.8, 1.2, -0.5, 0.6], [0.9, 1.0, 0.8, 0.58]];
+  treeCoords.forEach(([tx, tz, sc, lift = 0], i) => {
     const tNode = new THREE.Group();
-    tNode.position.set(tx, ty, tz);
-
-    const trunk = new THREE.Mesh(trunkGeo, trunkMat);
-    trunk.position.y = 1.5 * sc;
-    trunk.scale.set(sc, sc, sc);
-    trunk.castShadow = true;
-    tNode.add(trunk);
-
-    const crown = new THREE.Mesh(crownGeo, canopyMats[i % canopyMats.length]);
-    crown.position.y = 3.8 * sc;
-    crown.scale.set(sc * 1.15, sc * 0.85, sc * 1.1);
-    crown.castShadow = true;
-    crown.receiveShadow = true;
-    tNode.add(crown);
-
+    tNode.position.set(tx, getTerrainHeight(tx, tz), tz);
+    const place = (geo, mat, x, y, z, s) => {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(x, y, z);
+      m.scale.setScalar(s);
+      m.rotation.y = i + x;
+      m.castShadow = true;
+      tNode.add(m);
+    };
+    const trunkH = 3.4 * sc + lift;
+    place(new THREE.CylinderGeometry(0.28 * sc, 0.45 * sc, trunkH + 1, 6), trunkMat, 0, trunkH / 2 - 0.5, 0, 1);
+    LOBES.forEach(([x, y, z, r], k) => {
+      place(new THREE.IcosahedronGeometry(2.1 * r, 1), canopyMats[(i + (k > 3)) % canopyMats.length], x * sc, (4.1 + y) * sc + lift, z * sc, sc);
+    });
     treeGroup.add(tNode);
-  }
+  });
+  bakeStatic(treeGroup); // whole canopy in four draw calls
   group.add(treeGroup);
 
   return group;
